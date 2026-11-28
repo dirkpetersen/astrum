@@ -183,6 +183,9 @@ pub struct Pane {
     /// A command to type at this shell's first prompt (a layout's), and
     /// since when it has been waiting.
     pub to_type: Option<(String, Instant)>,
+    /// Claude Code that `was_running` resumes, kept with the session while
+    /// that is offered.
+    pub claude_was: Option<crate::claudecode::Found>,
 }
 
 /// Where a pane's shell runs.
@@ -340,6 +343,8 @@ pub struct Handed {
     pub quiet: bool,
     #[serde(default)]
     pub was_running: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude_was: Option<crate::claudecode::Found>,
 }
 
 /// A shell kept on another machine, as the pane that shows it knows it.
@@ -766,6 +771,7 @@ impl Pane {
             seen_seq: self.seen_seq,
             quiet: self.signals.quiet,
             was_running: self.was_running.clone(),
+            claude_was: self.claude_was.clone(),
         })
     }
 
@@ -834,6 +840,7 @@ impl Pane {
         pane.seen_seq = h.seen_seq;
         pane.signals.quiet = h.quiet;
         pane.was_running = h.was_running;
+        pane.claude_was = h.claude_was;
         pane.mute = false;
         Ok(pane)
     }
@@ -918,6 +925,7 @@ impl Pane {
             remove_after: None,
             was_running: None,
             to_type: None,
+            claude_was: None,
         }
     }
 
@@ -2538,6 +2546,18 @@ impl Pane {
         let line = format!("\x1b[0m\x1b[2m   was running: {}\x1b[0m\r\n", crate::signal::clean(cmd, 300));
         self.advance(line.as_bytes());
         self.was_running = Some(cmd.to_string());
+        self.redraw();
+    }
+
+    /// Say, under what was put back, that Claude Code is resumed here, and
+    /// type the command that does it at the first prompt.
+    pub fn resume_claude(&mut self, line: &str, found: Option<crate::claudecode::Found>) {
+        let note = format!("\x1b[0m\x1b[2m   resuming Claude Code: {}\x1b[0m\r\n", crate::signal::clean(line, 300));
+        self.advance(note.as_bytes());
+        // (Offered as well, for a shell that never shows a prompt here.)
+        self.was_running = Some(line.to_string());
+        self.claude_was = found;
+        self.to_type = Some((line.to_string(), Instant::now()));
         self.redraw();
     }
 

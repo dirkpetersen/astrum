@@ -62,6 +62,19 @@ pub enum Restore {
     Off,
 }
 
+/// What happens after a restart to a pane where Claude Code was running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ResumeClaude {
+    /// Its conversation is resumed by itself; one that was at work is told to go on.
+    #[default]
+    Auto,
+    /// The command that resumes it is offered, to be run with **run again**.
+    Ask,
+    /// What was running is offered again as it was typed, as for any program.
+    Off,
+}
+
 /// From this many columns, `Dock::Auto` puts the panel beside the shell.
 pub const WIDE_TERMINAL: u16 = 140;
 
@@ -296,6 +309,8 @@ pub struct Config {
     pub scrollback: usize,
     /// What to bring back when a session that was stopped starts again.
     pub restore: Restore,
+    /// After a restart, what to do where Claude Code was running.
+    pub resume_claude: ResumeClaude,
     pub shell: Option<String>,
     pub status_bar: bool,
     pub copy_on_select: bool,
@@ -341,6 +356,7 @@ impl Default for Config {
             agent_panel: Dock::Auto,
             scrollback: 10_000,
             restore: Restore::All,
+            resume_claude: ResumeClaude::Auto,
             shell: None,
             status_bar: true,
             copy_on_select: true,
@@ -725,6 +741,9 @@ scrollback = 10000        # lines of history kept for each pane
 restore = "all"          # what a stopped session brings back when it starts again:
                           # all: tabs, panes, directories and what was on screen |
                           # layout: not what was on screen (none of it is kept on disk) | off
+resume_claude = "auto"   # with restore = "all", after a restart, where Claude Code was running:
+                          # auto: `claude --resume` its own conversation, told to go on if it was at work |
+                          # ask: offer that with "run again" | off: offer what was typed, like any program
 status_bar = true         # the bar along the bottom: the menu, what the agent is doing, hints
 copy_on_select = true     # text selected with the mouse is copied when the button is let go
 git_status = true         # in a git repository, the status bar shows the branch beside the folder, and what has changed
@@ -879,7 +898,7 @@ mod tests {
         // Everything set at the top of the file comes before its first
         // table: a line uncommented below one would become part of it.
         let first_table = SAMPLE.lines().position(|l| l.trim_start_matches("# ").starts_with('[')).unwrap();
-        let top_level = ["prefix", "agent_key", "scrollback", "restore", "shell", "status_bar", "images", "truecolor", "theme "];
+        let top_level = ["prefix", "agent_key", "scrollback", "restore", "resume_claude", "shell", "status_bar", "images", "truecolor", "theme "];
         for (at, line) in SAMPLE.lines().enumerate().filter(|(_, l)| top_level.iter().any(|key| l.trim_start_matches("# ").starts_with(key))) {
             assert!(at < first_table, "`{line}` comes after a table in the sample config");
         }

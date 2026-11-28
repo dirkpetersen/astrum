@@ -3,6 +3,7 @@
 
 mod agent;
 mod browser;
+mod claudecode;
 mod client;
 mod config;
 mod fetch;
