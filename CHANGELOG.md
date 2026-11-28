@@ -3,6 +3,28 @@
 Notable changes to Astrum, newest first. Each release corresponds to one wave
 in [ROADMAP.md](ROADMAP.md).
 
+## Unreleased
+
+### Your key agent, after you connect again
+
+- You reach a machine with `ssh -A` and run Astrum there. Before, the
+  session's shells kept the `SSH_AUTH_SOCK` of the connection that
+  started the session server. When that connection closed, `git` and
+  `ssh` in every tab failed with `Error connecting to agent`, until the
+  shell was started again.
+- Now each session gives its shells one path that does not change,
+  `/tmp/astrum-<uid>/<session>.agent` (under `$ASTRUM_RUNTIME_DIR` when
+  that is set). Astrum points it at the agent of the terminal that
+  attached last. When that terminal leaves, it is pointed at another one
+  still attached that has an agent. `astrum --watch` does not change it.
+- Tabs that were open before you connected again have your key again,
+  with nothing to start over.
+- Shells started by an older Astrum keep their old path. Run
+  `export SSH_AUTH_SOCK=/tmp/astrum-$(id -u)/default.agent` in them once, or
+  open new tabs.
+- An older client attached to a new server works as before; it only does
+  not move the agent.
+
 ## 0.13.0 — 2026-11-18
 
 Three more ways a [tab on another machine](https://robert-mcdermott.github.io/astrum/docs/other-machines.html)

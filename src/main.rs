@@ -10,6 +10,7 @@ mod git;
 mod image;
 mod inner;
 mod input;
+mod keyagent;
 mod keychain;
 mod keys;
 mod mcp;
@@ -364,12 +365,16 @@ fn main() {
                 failed.map_or(Ok(()), Err)
             })
         }
-        Cmd::Server { service, take } => tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .map_err(anyhow::Error::from)
-            .and_then(|rt| rt.block_on(server::serve(cli.session.clone(), service, take))),
+        Cmd::Server { service, take } => {
+            // (Before the runtime's threads: this sets the environment.)
+            keyagent::adopt(&cli.session);
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .map_err(anyhow::Error::from)
+                .and_then(|rt| rt.block_on(server::serve(cli.session.clone(), service, take)))
+        }
         Cmd::Hold => {
             // What the connection that happened to start this left in the
             // environment says nothing about the ones that come after.

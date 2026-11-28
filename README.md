@@ -517,9 +517,14 @@ comes back in a new one.
 
 Things to know:
 
-- `ssh` is run with the environment the session server was started with,
-  so it uses the key agent (`SSH_AUTH_SOCK`) from then. A server started as
-  a login service has a bare environment.
+- `ssh` is run with the environment the session server was started with.
+  A server started as a login service has a bare environment.
+- The key agent (`SSH_AUTH_SOCK`) is not the one from when the server
+  started. Every shell in a session, and `ssh` from it, uses
+  `/tmp/astrum-<uid>/<session>.agent`. Astrum points it at the agent of the
+  terminal that attached last, so after you connect again with `ssh -A`,
+  tabs that were already open have your key again. When that terminal
+  leaves, it is pointed at another one still attached that has an agent.
 - Shells there belong to no one connection, so they have no agent
   forwarding and no X forwarding.
 - After a short absence the pane simply continues: the last 4 MB each
