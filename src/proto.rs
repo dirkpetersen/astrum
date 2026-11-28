@@ -75,6 +75,11 @@ pub struct Hello {
     /// A layout to open as the terminal attaches (`astrum --layout NAME`).
     #[serde(default)]
     pub layout: Option<String>,
+    /// The SSH key agent socket of the client's own login (`SSH_AUTH_SOCK`,
+    /// as the real path behind it), if it has a live one. The session
+    /// points its shells' agent link at the newest of these (`keyagent`).
+    #[serde(default)]
+    pub agent: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
