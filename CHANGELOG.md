@@ -34,21 +34,28 @@ Contributed by Dirk Petersen ([@dirkpetersen](https://github.com/dirkpetersen)),
 ### Claude Code, after a restart
 
 - A pane where Claude Code was running, when the machine was restarted,
-  Astrum crashed or the session was killed, gets its conversation back
-  by itself. Astrum types `claude --resume <id>` at the fresh prompt,
+  Astrum crashed or the session was killed, is offered its conversation
+  back: **run again** types `claude --resume <id>` at the fresh prompt,
   with the options it was started with. A conversation that was at work
   is also told "The system was interrupted. Please continue with the
   previous work."; one that was waiting for you waits again.
 - Each pane gets its own conversation, also with several in the same
   directory. Astrum finds it in the file Claude Code keeps for each
-  instance that runs (`~/.claude/sessions/<pid>.json`). Where that file
-  says nothing, and only one pane in that directory was running Claude
-  Code, `claude --continue` is used.
-- Anything typed in the pane first stops it. `resume_claude = "ask"`
-  offers the command with **run again** instead; `"off"` offers what was
-  typed, as before. It needs `restore = "all"`, the default.
+  instance that runs (`~/.claude/sessions/<pid>.json`). A file left by
+  one that has ended is not taken for another program's.
+- `resume_claude = "auto"` types the command by itself, in every such
+  pane and with nobody asked, so it is for you to turn on. Anything typed
+  in the pane first stops it. `"off"` offers what was typed, as before.
+  It needs `restore = "all"`, the default.
+- Where Astrum is not sure, it only ever offers. An option of Claude
+  Code's that it does not know is left out of the command. Where the
+  file says nothing, and only one pane in that directory was running a
+  conversation, `claude --continue` is offered, and not told to go on.
 - Options with a secret in them are not kept; Claude Code is then
   resumed without its options.
+
+Contributed by Dirk Petersen ([@dirkpetersen](https://github.com/dirkpetersen)),
+[#24](https://github.com/robert-mcdermott/astrum/pull/24).
 
 ## 0.13.0 — 2026-11-18
 

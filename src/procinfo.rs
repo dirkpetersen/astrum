@@ -123,6 +123,32 @@ pub fn name_of(_pid: i32) -> Option<String> {
     None
 }
 
+/// When a process was started, in seconds since 1970.
+#[cfg(target_os = "macos")]
+pub fn started_at(pid: i32) -> Option<u64> {
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+    if unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&mut info as *mut libc::proc_bsdinfo).cast(), size) } != size {
+        return None;
+    }
+    Some(info.pbi_start_tvsec)
+}
+
+#[cfg(target_os = "linux")]
+pub fn started_at(pid: i32) -> Option<u64> {
+    // (Counted in clock ticks from when the machine was started.)
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let after_boot: u64 = stat[stat.rfind(')')? + 1..].split_whitespace().nth(19)?.parse().ok()?;
+    let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) }.max(1) as u64;
+    let boot: u64 = std::fs::read_to_string("/proc/stat").ok()?.lines().find_map(|l| l.strip_prefix("btime "))?.trim().parse().ok()?;
+    Some(boot + after_boot / ticks)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub fn started_at(_pid: i32) -> Option<u64> {
+    None
+}
+
 /// From a Linux `/proc/<pid>/stat` line: the process group, and the clock
 /// ticks of processor time used (user plus system). The program name, in
 /// parentheses, may itself contain spaces and parentheses.

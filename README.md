@@ -359,17 +359,22 @@ there is not restarted by itself: a line says what it was (`was running: npm
 run dev`), and **run again** on the status bar (`Ctrl+B !`) types it at the
 fresh prompt. A command line with a secret in it is not kept.
 
-**Claude Code comes back by itself.** A pane where
-[Claude Code](https://claude.com/claude-code) was running gets its own
-conversation again: Astrum types `claude --resume <id>` at the fresh
-prompt, with the options it was started with (`--model`,
+**Claude Code gets its own conversation back.** A pane where
+[Claude Code](https://claude.com/claude-code) was running is offered its
+own conversation again: **run again** types `claude --resume <id>` at the
+fresh prompt, with the options it was started with (`--model`,
 `--allowedTools`, `--permission-mode` and the like). If it was at work, it
 is also told "The system was interrupted. Please continue with the
 previous work." If it was waiting for you, it waits again. Each pane gets
-its own conversation, even with several in the same directory. Anything
-typed in the pane first stops it. `resume_claude = "ask"` in
-`config.toml` offers it with **run again** instead, and `"off"` offers
-what was typed, as for any other program.
+its own conversation, even with several in the same directory.
+`resume_claude = "auto"` in `config.toml` has Astrum type it by itself
+instead, in every such pane, with nobody asked: one that was started
+with its permission checks off then goes on working that way. Anything
+typed in the pane first stops it. Even then it is only offered where
+Astrum is not sure of it: an option it does not know, or a conversation
+whose id it could not find. `"off"` offers what was typed, as for any
+other program. Astrum needs nothing of Claude Code: where it is not
+installed, none of this happens.
 
 **Going between sessions.** Click the session's name at the right of the tab
 bar (or `≡ menu` → Sessions…, `Ctrl+B S`) for every session there is,

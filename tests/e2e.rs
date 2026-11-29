@@ -1220,6 +1220,77 @@ fn what_was_running_is_offered_again_after_a_restore() {
 }
 
 #[test]
+fn claude_code_is_offered_its_own_conversation_again_and_resumed_unasked_only_when_told_to() {
+    let sb = Sandbox::new();
+    let home = sb.root.join("home");
+    // A stand-in for Claude Code: it keeps the file the real one keeps
+    // while it runs, and notes what it was started with.
+    std::fs::create_dir_all(home.join("bin")).unwrap();
+    let script = r#"#!/bin/sh
+id="conv-${S:-idle}"; prev=
+for a in "$@"; do [ "$prev" = --resume ] && id=$a; prev=$a; done
+mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
+printf '{"pid":%d,"sessionId":"%s","status":"%s","kind":"interactive"}' $$ "$id" "${S:-idle}" > "$CLAUDE_CONFIG_DIR/sessions/$$.json"
+echo "started: $*" >> "$HOME/claude-runs.txt"
+echo "claude is up as $id"
+sleep 300
+"#;
+    std::fs::write(home.join("bin/claude"), script).unwrap();
+    std::fs::set_permissions(home.join("bin/claude"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    std::fs::write(home.join(".bash_profile"), "PS1='ready$ '\nexport PATH=\"$HOME/bin:$PATH\"\n").unwrap();
+    let config = home.join(".claude").to_string_lossy().into_owned();
+    let env = [("CLAUDE_CONFIG_DIR", config.as_str())];
+    let runs = || std::fs::read_to_string(home.join("claude-runs.txt")).unwrap_or_default().lines().map(str::to_string).collect::<Vec<_>>();
+    let tab = |c: &Client, n: usize| c.click(c.find_on_row(0, &format!(" {n} ")).unwrap() + 1, 0);
+
+    // Two of them in the same directory: one at work, one waiting for its user.
+    let mut c = sb.attach_env("main", 140, 24, &env);
+    c.wait_for("ready$");
+    c.send(b"S=busy claude --model opus 'do the work'\r");
+    c.wait_for("claude is up as conv-busy");
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+    c.send(b"claude\r");
+    c.wait_for("claude is up as conv-idle");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(sb.run(&["kill", "-s", "main"]).contains("Stopped session `main`."));
+    c.wait_exit();
+    let saved = std::fs::read_to_string(saved_session(&sb, "main").join("session.json")).unwrap();
+    assert!(saved.contains("conv-busy") && saved.contains("conv-idle"), "{saved}");
+
+    // Started again: each is offered its own conversation, and nothing runs by itself.
+    let mut c = sb.attach_env("main", 140, 24, &env);
+    c.wait_for("Restored 2 tabs");
+    tab(&c, 2);
+    c.wait_for("was running: claude --resume conv-idle");
+    tab(&c, 1);
+    c.wait_for("was running: claude --model opus --resume conv-busy");
+    c.wait_for("run again");
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(runs().len(), 2, "{:?}", runs());
+    // Taken up, the one that was at work is told to go on.
+    let (col, row) = c.position_of("run again").unwrap();
+    c.click(col + 2, row);
+    c.wait_until("it to have been resumed", |_| runs().len() == 3);
+    assert_eq!(runs().last().unwrap(), "started: --model opus --resume conv-busy The system was interrupted. Please continue with the previous work.");
+
+    // Told to resume by itself: both come back unasked, each with its own,
+    // the one not taken up before as well. The one that now waits is told nothing.
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(sb.run(&["kill", "-s", "main"]).contains("Stopped session `main`."));
+    c.wait_exit();
+    sb.write_config("resume_claude = \"auto\"\n");
+    let c = sb.attach_env("main", 140, 24, &env);
+    c.wait_for("Restored 2 tabs");
+    c.wait_until("both resumed", |_| runs().len() == 5);
+    let mut last: Vec<String> = runs()[3..].to_vec();
+    last.sort();
+    assert_eq!(last, ["started: --model opus --resume conv-busy", "started: --resume conv-idle"]);
+}
+
+#[test]
 fn a_running_session_moves_onto_a_new_astrum_with_everything_still_running() {
     let sb = Sandbox::new();
     std::fs::write(sb.root.join("home/notes.txt"), (1..=200).map(|n| format!("note line {n}\n")).collect::<String>()).unwrap();

@@ -301,16 +301,18 @@ impl Server {
 
     /// The command line that brings back Claude Code where it was running
     /// in `was`, if it was and it can be.
-    fn claude_again(was: &SavedPane, alone: bool) -> Option<String> {
-        use crate::claudecode::{args_in, is_claude, resume_line};
+    /// With it, whether that is sure enough to be typed unasked.
+    fn claude_again(was: &SavedPane, alone: bool) -> Option<(String, bool)> {
+        use crate::claudecode::{args_in, is_claude, resume_line, talks};
         let typed = was.running.as_deref().filter(|cmd| is_claude(cmd));
         // (Where the system does not say what it was started with, what was typed does.)
         let args = |found: &[String]| if found.is_empty() { typed.map(args_in).unwrap_or_default() } else { found.to_vec() };
         match &was.claude {
             Some(found) => Some(resume_line(&args(&found.args), Some(&found.session), found.busy)),
             // Without its id, the newest conversation of the directory is
-            // its own only if no other pane there was running one.
-            None if alone => typed.map(|_| resume_line(&args(&[]), None, true)),
+            // its own only if no other pane there was running one, and
+            // then only likely so: it is not told to go on.
+            None if alone => typed.filter(|cmd| talks(cmd)).map(|_| resume_line(&args(&[]), None, false)),
             None => None,
         }
     }
@@ -399,7 +401,7 @@ impl Server {
         let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
         let mut conversations = Vec::new();
         // Directories where more than one pane was running Claude Code with no id known.
-        let unknown: Vec<&Option<String>> = saved.tabs.iter().flat_map(|t| &t.panes).filter(|p| p.claude.is_none() && p.running.as_deref().is_some_and(crate::claudecode::is_claude)).map(|p| &p.cwd).collect();
+        let unknown: Vec<&Option<String>> = saved.tabs.iter().flat_map(|t| &t.panes).filter(|p| p.claude.is_none() && p.running.as_deref().is_some_and(crate::claudecode::talks)).map(|p| &p.cwd).collect();
         for tab in &saved.tabs {
             let mut ids = HashMap::new();
             let mut list = Vec::new();
@@ -429,8 +431,8 @@ impl Server {
                     _ => Self::claude_again(was, unknown.iter().filter(|cwd| **cwd == &was.cwd).count() <= 1),
                 };
                 match (again, &was.running) {
-                    (Some(line), _) if self.cfg.resume_claude == ResumeClaude::Auto => pane.resume_claude(&line, was.claude.clone()),
-                    (Some(line), _) => {
+                    (Some((line, true)), _) if self.cfg.resume_claude == ResumeClaude::Auto => pane.resume_claude(&line, was.claude.clone()),
+                    (Some((line, _)), _) => {
                         pane.offer_again(&line);
                         pane.claude_was = was.claude.clone();
                     }
@@ -510,13 +512,21 @@ mod tests {
         let pane = |running: &str, claude: Option<Found>| SavedPane { id: 1, cwd: Some("/src".into()), host: None, key: None, running: Some(running.into()), claude };
         let idle = Found { session: "s-1".into(), busy: false, args: vec![] };
         // (The options come from what was typed when the system did not say.)
-        assert_eq!(Server::claude_again(&pane("claude --model opus 'fix it'", Some(idle.clone())), false).as_deref(), Some("claude --model opus --resume s-1"));
-        let busy = Found { busy: true, args: vec!["--verbose".into()], ..idle };
-        assert_eq!(Server::claude_again(&pane("cc", Some(busy)), false), Some(format!("claude --verbose --resume s-1 '{CONTINUE}'")));
-        assert_eq!(Server::claude_again(&pane("claude", None), true), Some(format!("claude --continue '{CONTINUE}'")));
+        let again = |was: &SavedPane, alone: bool| Server::claude_again(was, alone);
+        assert_eq!(again(&pane("claude --model opus 'fix it'", Some(idle.clone())), false), Some(("claude --model opus --resume s-1".to_string(), true)));
+        let busy = Found { busy: true, args: vec!["--verbose".into()], ..idle.clone() };
+        assert_eq!(again(&pane("cc", Some(busy)), false), Some((format!("claude --verbose --resume s-1 '{CONTINUE}'"), true)));
+        // An option not known here: resumed without it, and only when asked.
+        let newer = Found { args: vec!["--newer-option".into(), "something".into()], ..idle };
+        assert_eq!(again(&pane("claude", Some(newer)), false), Some(("claude --resume s-1".to_string(), false)));
+        // Its id not known: the newest conversation of the directory, only when asked, and not told to go on.
+        assert_eq!(again(&pane("claude --model opus", None), true), Some(("claude --model opus --continue".to_string(), false)));
         // Another pane in the same directory was running one too: which is whose is not known.
-        assert_eq!(Server::claude_again(&pane("claude", None), false), None);
-        assert_eq!(Server::claude_again(&pane("npm run dev", None), true), None);
+        assert_eq!(again(&pane("claude", None), false), None);
+        // Not a conversation, though the command is Claude Code's.
+        assert_eq!(again(&pane("claude mcp list", None), true), None);
+        assert_eq!(again(&pane("claude -p 'say hi'", None), true), None);
+        assert_eq!(again(&pane("npm run dev", None), true), None);
     }
 
     #[test]

@@ -67,9 +67,9 @@ pub enum Restore {
 #[serde(rename_all = "lowercase")]
 pub enum ResumeClaude {
     /// Its conversation is resumed by itself; one that was at work is told to go on.
-    #[default]
     Auto,
     /// The command that resumes it is offered, to be run with **run again**.
+    #[default]
     Ask,
     /// What was running is offered again as it was typed, as for any program.
     Off,
@@ -356,7 +356,7 @@ impl Default for Config {
             agent_panel: Dock::Auto,
             scrollback: 10_000,
             restore: Restore::All,
-            resume_claude: ResumeClaude::Auto,
+            resume_claude: ResumeClaude::Ask,
             shell: None,
             status_bar: true,
             copy_on_select: true,
@@ -741,9 +741,10 @@ scrollback = 10000        # lines of history kept for each pane
 restore = "all"          # what a stopped session brings back when it starts again:
                           # all: tabs, panes, directories and what was on screen |
                           # layout: not what was on screen (none of it is kept on disk) | off
-resume_claude = "auto"   # with restore = "all", after a restart, where Claude Code was running:
-                          # auto: `claude --resume` its own conversation, told to go on if it was at work |
-                          # ask: offer that with "run again" | off: offer what was typed, like any program
+resume_claude = "ask"    # with restore = "all", after a restart, where Claude Code was running:
+                          # ask: offer `claude --resume` of its own conversation with "run again" |
+                          # auto: type that by itself, and tell one that was at work to go on |
+                          # off: offer what was typed, like any program
 status_bar = true         # the bar along the bottom: the menu, what the agent is doing, hints
 copy_on_select = true     # text selected with the mouse is copied when the button is let go
 git_status = true         # in a git repository, the status bar shows the branch beside the folder, and what has changed
