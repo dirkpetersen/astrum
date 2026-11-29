@@ -1129,7 +1129,7 @@ fn draw_status(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
     }
     if let Some(cwd) = tab.panes.focused().cwd_shown() {
         let shown = match (&inner, &far_home, tab.panes.focused().there()) {
-            (Some(_), ..) => cwd.to_string(),
+            (Some(inner), ..) => inner.tildify(cwd),
             // (Its home folder is not this machine's.)
             (None, Some(home), Some(_)) => match cwd.strip_prefix(home.as_str()) {
                 Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("~{rest}"),
@@ -1815,7 +1815,8 @@ fn draw_overlay(s: &Server, th: &Theme, buf: &mut Buffer, hits: &mut Vec<(Rect, 
                 (pair(Action::NextTab, Action::PrevTab), "next / previous tab (or click a tab)"),
                 (format!("{} … {}", key(Action::Tab(0)), key(Action::Tab(8)).rsplit(' ').next().unwrap_or("")), "go to tab"),
                 (pair(Action::SplitRight, Action::SplitDown), "split the pane: side by side / one above the other"),
-                (format!("{} {} {} {}", key(Action::FocusLeft), short(&key(Action::FocusRight)), short(&key(Action::FocusUp)), short(&key(Action::FocusDown))), "move between panes (or click one); drag a divider to resize"),
+                (format!("{} {} {} {}", key(Action::FocusLeft), short(&key(Action::FocusRight)), short(&key(Action::FocusUp)), short(&key(Action::FocusDown))), "move between panes (or click one)"),
+                (format!("{} {} {} {}", key(Action::ResizeLeft), short(&key(Action::ResizeRight)), short(&key(Action::ResizeUp)), short(&key(Action::ResizeDown))), "resize the pane (or drag a divider)"),
                 (key(Action::Zoom), "zoom: let one pane fill the tab, and back"),
                 (key(Action::Close), "close the pane, or the tab when it is the last (or click ✕)"),
                 (key(Action::Rename), "rename tab"),

@@ -61,6 +61,11 @@ pub enum Action {
     Float,
     /// Move the pane the keyboard is in: the next click says where.
     MovePane,
+    /// Move the divider at the edge of the pane the keyboard is in, a step.
+    ResizeLeft,
+    ResizeRight,
+    ResizeUp,
+    ResizeDown,
 }
 
 /// The actions, by the name each has in the config file, with a line
@@ -84,6 +89,10 @@ pub const ACTIONS: &[(&str, Action, &str)] = &[
     ("focus_right", Action::FocusRight, "move to the pane on the right (or the next tab)"),
     ("focus_up", Action::FocusUp, "move to the pane above"),
     ("focus_down", Action::FocusDown, "move to the pane below"),
+    ("resize_left", Action::ResizeLeft, "move the pane's divider a step left (the one on its right, or else on its left)"),
+    ("resize_right", Action::ResizeRight, "move the pane's divider a step right"),
+    ("resize_up", Action::ResizeUp, "move the pane's divider a step up (the one below it, or else above it)"),
+    ("resize_down", Action::ResizeDown, "move the pane's divider a step down"),
     ("zoom", Action::Zoom, "let the pane fill the tab, and back"),
     ("close", Action::Close, "close the pane, or the tab when it is the last"),
     ("move_tab_left", Action::MoveTabLeft, "move the tab one place left"),
@@ -317,6 +326,11 @@ impl Keymap {
             ("right", Action::FocusRight),
             ("up", Action::FocusUp),
             ("down", Action::FocusDown),
+            // (After the prefix: by themselves these are the shell's, to move by a word.)
+            ("prefix alt+left", Action::ResizeLeft),
+            ("prefix alt+right", Action::ResizeRight),
+            ("prefix alt+up", Action::ResizeUp),
+            ("prefix alt+down", Action::ResizeDown),
             ("z", Action::Zoom),
             ("x", Action::Close),
             ("w", Action::Close),
@@ -578,6 +592,9 @@ mod tests {
         assert_eq!(keys.after_prefix(&press(KeyCode::Char('D'), KeyModifiers::SHIFT)), Some(Action::DetachAll));
         assert_eq!(keys.after_prefix(&plain('d')), Some(Action::Detach));
         assert_eq!(keys.after_prefix(&press(KeyCode::Left, KeyModifiers::NONE)), Some(Action::FocusLeft));
+        assert_eq!(keys.after_prefix(&press(KeyCode::Left, KeyModifiers::ALT)), Some(Action::ResizeLeft));
+        // (Not by itself: Alt with an arrow is the shell's own, unless the config gives it away.)
+        assert_eq!(keys.direct(&press(KeyCode::Left, KeyModifiers::ALT)), None);
         assert_eq!(keys.direct(&plain('c')), None);
         assert_eq!(keys.label(Action::NewTab, "^B"), "^B c");
         // Every default is a key that parses, and no key does two things.

@@ -13,7 +13,8 @@
 use super::panes::{Node, Panes};
 use super::session::AgentSession;
 use super::{Focus, Server, Tab, store};
-use crate::config::Restore;
+use crate::config::{Restore, ResumeClaude};
+use crate::pane::Pane;
 use crate::paths;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -84,6 +85,10 @@ pub struct SavedPane {
     /// with a secret in it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running: Option<String>,
+    /// Claude Code, when that is what was running: its conversation, to be
+    /// resumed (see `resume_claude`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude: Option<crate::claudecode::Found>,
 }
 
 /// Does a command line look as if it carries a secret? What the redaction
@@ -264,6 +269,7 @@ impl Server {
                         // (Kept with what was on screen: `layout` keeps none of that.)
                         // (Or what it was offered again, while it still is.)
                         running: p.running_line().or_else(|| p.was_running.clone()).filter(|cmd| self.cfg.restore == Restore::All && !secret_in(cmd)),
+                        claude: self.claude_in(p),
                     })
                     .collect(),
                 conversation: tab.agent.saved.as_ref().map(|s| s.id.clone()),
@@ -272,6 +278,43 @@ impl Server {
             })
             .collect();
         SavedSession { version: VERSION, saved: store::now(), active: self.active, tabs }
+    }
+
+    /// Claude Code in this pane, to be resumed after a restart: running
+    /// there now, or resumed there already and not yet run again.
+    fn claude_in(&self, p: &Pane) -> Option<crate::claudecode::Found> {
+        if self.cfg.restore != Restore::All || self.cfg.resume_claude == ResumeClaude::Off || p.there().is_some() {
+            return None;
+        }
+        // (Running, though the shell may not have said what was typed: a
+        // line sent with `astrum send`, a shell without the integration.)
+        let running = p.running_line().is_some() || p.job().is_some_and(|j| !crate::procinfo::is_shell(&j.name) && j.name != "a program");
+        if !running {
+            return p.was_running.as_ref().and(p.claude_was.clone());
+        }
+        let mut found = p.foreground_group().and_then(crate::claudecode::in_group)?;
+        if secret_in(&found.args.join(" ")) {
+            found.args.clear();
+        }
+        Some(found)
+    }
+
+    /// The command line that brings back Claude Code where it was running
+    /// in `was`, if it was and it can be.
+    /// With it, whether that is sure enough to be typed unasked.
+    fn claude_again(was: &SavedPane, alone: bool) -> Option<(String, bool)> {
+        use crate::claudecode::{args_in, is_claude, resume_line, talks};
+        let typed = was.running.as_deref().filter(|cmd| is_claude(cmd));
+        // (Where the system does not say what it was started with, what was typed does.)
+        let args = |found: &[String]| if found.is_empty() { typed.map(args_in).unwrap_or_default() } else { found.to_vec() };
+        match &was.claude {
+            Some(found) => Some(resume_line(&args(&found.args), Some(&found.session), found.busy)),
+            // Without its id, the newest conversation of the directory is
+            // its own only if no other pane there was running one, and
+            // then only likely so: it is not told to go on.
+            None if alone => typed.filter(|cmd| talks(cmd)).map(|_| resume_line(&args(&[]), None, false)),
+            None => None,
+        }
     }
 
     /// Write out whatever has changed since the last time.
@@ -357,6 +400,8 @@ impl Server {
         let note = format!("restored · as it was on {}", wall_time(saved.saved).replace(' ', " at "));
         let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
         let mut conversations = Vec::new();
+        // Directories where more than one pane was running Claude Code with no id known.
+        let unknown: Vec<&Option<String>> = saved.tabs.iter().flat_map(|t| &t.panes).filter(|p| p.claude.is_none() && p.running.as_deref().is_some_and(crate::claudecode::talks)).map(|p| &p.cwd).collect();
         for tab in &saved.tabs {
             let mut ids = HashMap::new();
             let mut list = Vec::new();
@@ -381,8 +426,18 @@ impl Server {
                         pane.preload(&text, &note);
                     }
                 }
-                if let Some(cmd) = &was.running {
-                    pane.offer_again(cmd);
+                let again = match self.cfg.resume_claude {
+                    ResumeClaude::Off => None,
+                    _ => Self::claude_again(was, unknown.iter().filter(|cwd| **cwd == &was.cwd).count() <= 1),
+                };
+                match (again, &was.running) {
+                    (Some((line, true)), _) if self.cfg.resume_claude == ResumeClaude::Auto => pane.resume_claude(&line, was.claude.clone()),
+                    (Some((line, _)), _) => {
+                        pane.offer_again(&line);
+                        pane.claude_was = was.claude.clone();
+                    }
+                    (None, Some(cmd)) => pane.offer_again(cmd),
+                    (None, None) => {}
                 }
                 ids.insert(was.id, pane.id);
                 list.push(pane);
@@ -433,8 +488,9 @@ mod tests {
                 focus: 7,
                 zoomed: false,
                 panes: vec![
-                    SavedPane { id: 3, cwd: Some("/tmp".into()), host: None, key: None, running: Some("npm run dev".into()) },
-                    SavedPane { id: 7, cwd: None, host: Some("-p 2222 me@far".into()), key: Some(u64::MAX), running: None },
+                    SavedPane { id: 3, cwd: Some("/tmp".into()), host: None, key: None, running: Some("npm run dev".into()), claude: None },
+                    SavedPane { id: 5, cwd: Some("/src".into()), host: None, key: None, running: Some("claude --model opus".into()), claude: Some(crate::claudecode::Found { session: "s-1".into(), busy: true, args: vec!["--model".into(), "opus".into()] }) },
+                    SavedPane { id: 7, cwd: None, host: Some("-p 2222 me@far".into()), key: Some(u64::MAX), running: None, claude: None },
                 ],
                 conversation: Some("2026-11-11-abc".into()),
                 panel: true,
@@ -448,6 +504,29 @@ mod tests {
         let read: SavedSession = serde_json::from_str(old).unwrap();
         assert_eq!(read.tabs[0].panes[0].cwd, None);
         assert!(!read.tabs[0].panel && read.tabs[0].conversation.is_none());
+    }
+
+    #[test]
+    fn claude_code_is_resumed_with_its_own_conversation_when_that_is_known() {
+        use crate::claudecode::{CONTINUE, Found};
+        let pane = |running: &str, claude: Option<Found>| SavedPane { id: 1, cwd: Some("/src".into()), host: None, key: None, running: Some(running.into()), claude };
+        let idle = Found { session: "s-1".into(), busy: false, args: vec![] };
+        // (The options come from what was typed when the system did not say.)
+        let again = |was: &SavedPane, alone: bool| Server::claude_again(was, alone);
+        assert_eq!(again(&pane("claude --model opus 'fix it'", Some(idle.clone())), false), Some(("claude --model opus --resume s-1".to_string(), true)));
+        let busy = Found { busy: true, args: vec!["--verbose".into()], ..idle.clone() };
+        assert_eq!(again(&pane("cc", Some(busy)), false), Some((format!("claude --verbose --resume s-1 '{CONTINUE}'"), true)));
+        // An option not known here: resumed without it, and only when asked.
+        let newer = Found { args: vec!["--newer-option".into(), "something".into()], ..idle };
+        assert_eq!(again(&pane("claude", Some(newer)), false), Some(("claude --resume s-1".to_string(), false)));
+        // Its id not known: the newest conversation of the directory, only when asked, and not told to go on.
+        assert_eq!(again(&pane("claude --model opus", None), true), Some(("claude --model opus --continue".to_string(), false)));
+        // Another pane in the same directory was running one too: which is whose is not known.
+        assert_eq!(again(&pane("claude", None), false), None);
+        // Not a conversation, though the command is Claude Code's.
+        assert_eq!(again(&pane("claude mcp list", None), true), None);
+        assert_eq!(again(&pane("claude -p 'say hi'", None), true), None);
+        assert_eq!(again(&pane("npm run dev", None), true), None);
     }
 
     #[test]

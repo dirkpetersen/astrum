@@ -105,8 +105,9 @@ In the order they are most likely:
 - **It waits for what comes next.** `scrollback` and `shell` apply to shells
   started afterwards, and `truecolor` to terminals that attach afterwards.
 - **It is an environment variable.** A running session keeps the environment
-  it started with. `astrum reload` passes along your providers' key
-  variables; for anything else, restart the session.
+  it started with. A provider's key variable it had none of is taken from
+  the next terminal that attaches with it set, and `astrum reload` passes
+  along all of them; for anything else, restart the session.
 
 ### Every setting went back to its default
 
@@ -213,6 +214,20 @@ Some terminals keep <kbd>Ctrl+click</kbd> for themselves, such as macOS
 Terminal. Right-click the link and choose **Open link** instead; that works
 everywhere.
 
+Under WSL there is often no `xdg-open` to open a link with. Astrum then
+gives it to `wslview`, or to Windows itself, so it opens in your Windows
+browser.
+
+### Right-click has no Paste
+
+Astrum offers **Paste** on a pane's menu only where it can read the
+clipboard of the machine its terminal runs on: a Mac, a Linux desktop (with
+`wl-paste` or `xclip`), or WSL. When you reached that machine over `ssh`,
+the clipboard is on the machine in front of you, out of its reach. Use your
+terminal's own paste: in a terminal that gives the right button to Astrum
+that is usually <kbd>Shift</kbd> with the right button, or
+<kbd>Ctrl+Shift+V</kbd> (<kbd>Cmd+V</kbd> on a Mac).
+
 ### The shell is drawn too small, with a note
 
 Another terminal window is showing the same tab, and the tab's shells are
@@ -250,7 +265,8 @@ Astrum opens web and mail links and nothing else. A link to a file is not
 opened, because opening a file can mean running it, but it can still be
 copied: right-click it and choose **Copy link**.
 
-A link is opened with `open` or `xdg-open` on the machine `astrum` runs on.
+A link is opened with `open` or `xdg-open` on the machine `astrum` runs on
+(under WSL, with `wslview` or Windows itself where `xdg-open` cannot).
 When that is another machine you reached over `ssh`, copy the link instead.
 `ASTRUM_OPEN_TOOL` names another program to open links with, or `none`.
 
@@ -346,8 +362,10 @@ ten minutes.
 
 ### A new API key is not picked up
 
-The background server reads the environment when it starts. Run this in the
-shell that has the new value:
+The background server reads the environment when it starts. A provider it
+had no key for is given one by the next terminal that attaches from a shell
+where the variable is set; a key it already has is kept. To change one, run
+this in the shell that has the new value:
 
 ```bash
 astrum reload
@@ -420,22 +438,28 @@ takes: `osc9`, `osc99` or `osc777`, or `none` for the bell alone.
 
 ## API keys and passwords
 
-### "Keys cannot be stored here"
+### Where `/key` keeps a key on a machine with no keyring
 
 `/key` keeps keys in the system's password store: the macOS keychain, or on
 Linux the desktop's keyring, through `secret-tool` (in the package
-`libsecret-tools`). Without `secret-tool` there is nowhere to keep them, and
-on a machine with no desktop session the keyring it talks to may not be
-there either. Use an environment variable for the key instead (see
-[Providers and models](providers.html)), or `api_key` in the config file.
+`libsecret-tools`). A machine reached over `ssh`, a server with no desktop
+and WSL have no keyring running (`secret-tool` says so: "The name is not
+activatable"), and some have no `secret-tool`. There the key is kept in
+`~/.local/share/astrum/keys.json`, a file only you can read, and `/key`
+says that is where it went. If you would rather it were in no file, use an
+environment variable for the key instead (see
+[Providers and models](providers.html)). A keyring that is there and
+refuses (left locked, a prompt turned down) is an error as before: the key
+is not written to a file instead.
 
 ### A session run as a login service cannot find your keys
 
 A server started by the [login service](login-service.html) has only a bare
 environment, so the keys set in your shell's startup files are not there.
-Run `astrum reload` from a shell that has them, or store them with `/key`.
+Attach from a shell that has them (a provider with no key takes it then),
+run `astrum reload` from one, or store them with `/key`.
 The same bare environment is what `ssh` runs with in that session, so a key
-agent your shell knows of (`SSH_AUTH_SOCK`) may not be found: whatever `ssh`
+agent your shell knows of (`SSH_AUTH_SOCK`) is not found: whatever `ssh`
 asks instead is shown in the pane for you to answer.
 
 ## MCP servers
@@ -601,8 +625,9 @@ machine. Then, by what you see:
 
 ### `ssh` behaves differently in such a tab
 
-`ssh` is run with the environment the session server was started with, so it
-uses the key agent from then. Shells on the other machine belong to no one
+`ssh` is run with the environment the session server was started with. Its
+key agent is that of the terminal that attached last, if the session was
+started with one (see [Tabs on other machines](other-machines.html#things-to-know-about-tabs-on-other-machines)). Shells on the other machine belong to no one
 connection, so they have no agent forwarding and no X forwarding.
 
 ## Where Astrum keeps things

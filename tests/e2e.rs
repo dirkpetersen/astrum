@@ -95,6 +95,8 @@ impl Sandbox {
     fn run_with(&self, args: &[&str], extra: &[(&str, &str)]) -> String {
         let mut cmd = Command::new(BIN);
         cmd.args(args).env_remove("ASTRUM").env_remove("XDG_CONFIG_HOME").env_remove("XDG_DATA_HOME");
+        // (Nor is the developer's key agent a session's here, or their Claude Code looked at.)
+        cmd.env_remove("SSH_AUTH_SOCK").env_remove("CLAUDE_CONFIG_DIR");
         for (k, v) in self.env() {
             cmd.env(k, v);
         }
@@ -129,7 +131,7 @@ impl Sandbox {
             cmd.arg(name);
         }
         // Start from a plain 256-color terminal, whatever runs the tests.
-        for var in ["ASTRUM", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "ZDOTDIR", "PROMPT_COMMAND", "COLORTERM", "TERM_PROGRAM", "LC_TERMINAL", "ASTRUM_IMAGES"] {
+        for var in ["ASTRUM", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "ZDOTDIR", "PROMPT_COMMAND", "COLORTERM", "TERM_PROGRAM", "LC_TERMINAL", "ASTRUM_IMAGES", "SSH_AUTH_SOCK", "CLAUDE_CONFIG_DIR"] {
             cmd.env_remove(var);
         }
         for (k, v) in self.env() {
@@ -589,6 +591,71 @@ fn panes_split_take_focus_zoom_resize_and_close() {
     c.send(b"exit\r");
     c.wait_exit();
     assert!(c.raw().contains("session ended"));
+}
+
+#[test]
+fn a_pane_is_resized_by_key_as_by_dragging_its_divider() {
+    let sb = Sandbox::new();
+    // (One of them given a key of its own as well, which needs no prefix.)
+    sb.write_config("[keys]\nresize_right = [\"prefix alt+right\", \"alt+l\"]\n");
+    let c = sb.attach("main", 100, 24);
+    c.wait_for("ready$");
+    let divider = |c: &Client| c.lines()[10].chars().position(|ch| ch == '│');
+    c.send(CTRL_B);
+    c.send(b"|");
+    c.wait_until("two panes side by side", |c| divider(c).is_some());
+    let at = divider(&c).unwrap();
+    // The keyboard is in the pane on the right: the divider on its left is the one to move.
+    c.send(CTRL_B);
+    c.send(b"\x1b[1;3D");
+    c.wait_until("the divider four columns to the left", |c| divider(c) == Some(at - 4));
+    c.send(CTRL_B);
+    c.send(b"\x1b[1;3C");
+    c.wait_until("the divider back", |c| divider(c) == Some(at));
+    c.send(b"\x1bl");
+    c.wait_until("the divider four columns to the right, by the key of its own", |c| divider(c) == Some(at + 4));
+    // Up and down have nothing to move here, and move nothing.
+    c.send(CTRL_B);
+    c.send(b"\x1b[1;3A");
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(divider(&c), Some(at + 4));
+    // Without the prefix, the key is the program's in the pane, as it always was.
+    c.send(b"\x1b[1;3D");
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(divider(&c), Some(at + 4));
+}
+
+#[test]
+fn a_panes_menu_pastes_from_the_clipboard_where_the_terminal_can_read_it() {
+    let sb = Sandbox::new();
+    // A stand-in for the program that prints the clipboard.
+    let tool = sb.root.join("clipboard.sh");
+    std::fs::write(&tool, "#!/bin/sh\nprintf 'echo pasted-$((2+3))'\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let item = |c: &Client| c.lines().iter().enumerate().find_map(|(row, l)| l.find("Paste").filter(|at| !l[*at..].starts_with("Paste picture")).map(|at| (l[..at].chars().count(), row)));
+
+    let mut c = sb.attach_env("main", 100, 24, &[("ASTRUM_PASTE_TOOL", &tool.to_string_lossy())]);
+    c.wait_for("ready$");
+    c.right_click(30, 10);
+    c.wait_for("Split right");
+    let (col, row) = item(&c).expect("Paste on the menu");
+    c.click(col + 1, row);
+    // It arrives as a paste does: at the prompt, for the user to send off.
+    c.wait_until("the text at the prompt", |c| c.lines().iter().any(|l| l.ends_with("echo pasted-$((2+3))")));
+    assert!(!c.lines().iter().any(|l| l == "pasted-5"), "{}", c.text());
+    c.send(b"\r");
+    c.wait_until("it to have run", |c| c.lines().iter().any(|l| l == "pasted-5"));
+    c.send(CTRL_B);
+    c.send(b"d");
+    c.wait_exit();
+
+    // A terminal that cannot read its clipboard is not offered what would do nothing.
+    let c = sb.attach("main", 100, 24);
+    c.wait_for("pasted-5");
+    c.right_click(30, 10);
+    c.wait_for("Split right");
+    assert!(item(&c).is_none() && c.text().contains("Paste picture from clipboard"), "{}", c.text());
 }
 
 #[test]
@@ -1220,6 +1287,78 @@ fn what_was_running_is_offered_again_after_a_restore() {
 }
 
 #[test]
+fn claude_code_is_offered_its_own_conversation_again_and_resumed_unasked_only_when_told_to() {
+    let sb = Sandbox::new();
+    let home = sb.root.join("home");
+    // A stand-in for Claude Code: it keeps the file the real one keeps
+    // while it runs, and notes what it was started with.
+    std::fs::create_dir_all(home.join("bin")).unwrap();
+    let script = r#"#!/bin/sh
+id="conv-${S:-idle}"; prev=
+for a in "$@"; do [ "$prev" = --resume ] && id=$a; prev=$a; done
+mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
+printf '{"pid":%d,"sessionId":"%s","status":"%s","kind":"interactive"}' $$ "$id" "${S:-idle}" > "$CLAUDE_CONFIG_DIR/sessions/$$.json"
+echo "started: $*" >> "$HOME/claude-runs.txt"
+echo "claude is up as $id"
+sleep 300
+"#;
+    std::fs::write(home.join("bin/claude"), script).unwrap();
+    std::fs::set_permissions(home.join("bin/claude"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    std::fs::write(home.join(".bash_profile"), "PS1='ready$ '\nexport PATH=\"$HOME/bin:$PATH\"\n").unwrap();
+    let config = home.join(".claude").to_string_lossy().into_owned();
+    let env = [("CLAUDE_CONFIG_DIR", config.as_str())];
+    let runs = || std::fs::read_to_string(home.join("claude-runs.txt")).unwrap_or_default().lines().map(str::to_string).collect::<Vec<_>>();
+    let tab = |c: &Client, n: usize| c.click(c.find_on_row(0, &format!(" {n} ")).unwrap() + 1, 0);
+
+    // Two of them in the same directory: one at work, one waiting for its user.
+    let mut c = sb.attach_env("main", 140, 24, &env);
+    c.wait_for("ready$");
+    c.send(b"S=busy claude --model opus 'do the work'\r");
+    c.wait_for("claude is up as conv-busy");
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+    c.send(b"claude\r");
+    c.wait_for("claude is up as conv-idle");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(sb.run(&["kill", "-s", "main"]).contains("Stopped session `main`."));
+    c.wait_exit();
+    let saved = std::fs::read_to_string(saved_session(&sb, "main").join("session.json")).unwrap();
+    assert!(saved.contains("conv-busy") && saved.contains("conv-idle"), "{saved}");
+
+    // Started again: each is offered its own conversation, and nothing runs by itself.
+    let mut c = sb.attach_env("main", 140, 24, &env);
+    c.wait_for("Restored 2 tabs");
+    // (The second tab is in front, as it was. It is not clicked: its place
+    // on the bar moves while the tabs before it are still being named.)
+    c.wait_for("was running: claude --resume conv-idle");
+    tab(&c, 1);
+    c.wait_for("was running: claude --model opus --resume conv-busy");
+    c.wait_for("run again");
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(runs().len(), 2, "{:?}", runs());
+    // Taken up, the one that was at work is told to go on.
+    let (col, row) = c.position_of("run again").unwrap();
+    c.click(col + 2, row);
+    c.wait_until("it to have been resumed", |_| runs().len() == 3);
+    assert_eq!(runs().last().unwrap(), "started: --model opus --resume conv-busy The system was interrupted. Please continue with the previous work.");
+
+    // Told to resume by itself: both come back unasked, each with its own,
+    // the one not taken up before as well. The one that now waits is told nothing.
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(sb.run(&["kill", "-s", "main"]).contains("Stopped session `main`."));
+    c.wait_exit();
+    sb.write_config("resume_claude = \"auto\"\n");
+    let c = sb.attach_env("main", 140, 24, &env);
+    c.wait_for("Restored 2 tabs");
+    c.wait_until("both resumed", |_| runs().len() == 5);
+    let mut last: Vec<String> = runs()[3..].to_vec();
+    last.sort();
+    assert_eq!(last, ["started: --model opus --resume conv-busy", "started: --resume conv-idle"]);
+}
+
+#[test]
 fn a_running_session_moves_onto_a_new_astrum_with_everything_still_running() {
     let sb = Sandbox::new();
     std::fs::write(sb.root.join("home/notes.txt"), (1..=200).map(|n| format!("note line {n}\n")).collect::<String>()).unwrap();
@@ -1481,6 +1620,74 @@ fn a_terminal_that_only_watches_sees_everything_and_changes_nothing() {
     assert!(w.raw().contains("stopped watching session `main`"), "{}", w.raw());
     c.send(b"echo still-here\r");
     c.wait_until("the session carries on", |c| c.lines().iter().any(|l| l == "still-here"));
+}
+
+#[test]
+fn the_shells_key_agent_is_that_of_the_terminal_attached_last() {
+    let sb = Sandbox::new();
+    std::fs::create_dir_all(&sb.runtime).unwrap();
+    // Three logins' key agents: a socket each, as `ssh -A` leaves one.
+    let agent = |name: &str| {
+        let path = sb.runtime.join(name);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        (listener, path.canonicalize().unwrap(), path.to_string_lossy().into_owned())
+    };
+    let (first_agent, first, first_env) = agent("first.sock");
+    let (_second_agent, second, second_env) = agent("second.sock");
+    let (_third_agent, _, third_env) = agent("third.sock");
+    let link = sb.runtime.join("main.agent");
+    let points_at = || std::fs::read_link(&link).ok();
+
+    // The shells are given the session's own path, which leads to the
+    // agent of the login that started it.
+    let c = sb.attach_env("main", 100, 24, &[("SSH_AUTH_SOCK", &first_env)]);
+    c.wait_for("ready$");
+    c.send(b"echo agent=$SSH_AUTH_SOCK\r");
+    c.wait_for(&format!("agent={}", link.display()));
+    assert_eq!(points_at(), Some(first.clone()));
+
+    // Another login attaches: its agent is the one now.
+    let mut d = sb.attach_env("main", 100, 24, &[("SSH_AUTH_SOCK", &second_env)]);
+    d.wait_for("ready$");
+    c.wait_until("the link at the second login's agent", |_| points_at() == Some(second.clone()));
+
+    // One that only watches changes nothing, and neither does one without an agent.
+    let w = sb.attach_env("main", 100, 24, &[("TEST_WATCH", "1"), ("SSH_AUTH_SOCK", &third_env)]);
+    w.wait_for("watching · read only");
+    let gone = sb.runtime.join("no-such.sock").to_string_lossy().into_owned();
+    let n = sb.attach_env("main", 100, 24, &[("SSH_AUTH_SOCK", &gone)]);
+    n.wait_for("ready$");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(points_at(), Some(second.clone()));
+
+    // The second login goes away: back to the first, which is still there.
+    let pid = d.child.process_id().expect("client pid") as libc::pid_t;
+    unsafe { libc::kill(pid, libc::SIGHUP) };
+    d.wait_exit();
+    c.wait_until("the link back at the first login's agent", |_| points_at() == Some(first.clone()));
+
+    // A new tab has the same path as the old one: nothing to start over.
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+    c.send(b"echo again=$SSH_AUTH_SOCK\r");
+    c.wait_for(&format!("again={}", link.display()));
+
+    // With no agent left to point at, the link is left as it is.
+    drop(first_agent);
+    std::fs::remove_file(&first).unwrap();
+    let pid = n.child.process_id().expect("client pid") as libc::pid_t;
+    unsafe { libc::kill(pid, libc::SIGHUP) };
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(points_at(), Some(first));
+
+    // A session started where there is no agent at all gives its shells
+    // none: what a startup file does on finding none is not got in the way of.
+    let bare = sb.attach_env("bare", 100, 24, &[("SSH_AUTH_SOCK", "")]);
+    bare.wait_for("ready$");
+    bare.send(b"echo agent=[$SSH_AUTH_SOCK]\r");
+    bare.wait_for("agent=[]");
 }
 
 /// Run an astrum subcommand in the sandbox: what it printed, and its exit code.
@@ -4011,6 +4218,39 @@ fn a_pager_the_agent_walks_into_is_closed_for_it() {
     c.send(CTRL_SPACE);
     c.send(b"echo back-$((5+5))\r");
     c.wait_for("back-10");
+}
+
+#[test]
+fn a_key_variable_set_after_the_session_started_is_taken_from_the_terminal_that_attaches() {
+    let sb = Sandbox::new();
+    sb.write_config("[providers.work]\nkind = \"openai\"\nbase_url = \"https://llm.invalid/v1\"\napi_key_env = \"WORK_LLM_KEY\"\n");
+    // Started from a shell that does not have the variable.
+    let mut c = sb.attach("main", 110, 30);
+    c.wait_for("ready$");
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    c.send(b"/key\r");
+    c.wait_for("work · no key ($WORK_LLM_KEY is unset)");
+    c.send(CTRL_B);
+    c.send(b"d");
+    c.wait_exit();
+
+    // Attached again from one that has it: the session has the key from now on, and says so.
+    let mut c = sb.attach_env("main", 110, 30, &[("WORK_LLM_KEY", "k-from-the-shell")]);
+    c.wait_for("`work` now uses $WORK_LLM_KEY from this terminal");
+    c.send(b"/key\r");
+    c.wait_for("work · key from $WORK_LLM_KEY");
+    assert!(!c.raw().contains("k-from-the-shell"), "the key was shown");
+    c.wait_until("what was said to have gone", |c| !c.text().contains("now uses"));
+    c.send(CTRL_B);
+    c.send(b"d");
+    c.wait_exit();
+
+    // A key the session has is not replaced by what another terminal holds.
+    let c = sb.attach_env("main", 110, 30, &[("WORK_LLM_KEY", "another-key")]);
+    c.wait_for("work · key from $WORK_LLM_KEY");
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(!c.text().contains("now uses"), "{}", c.text());
 }
 
 #[test]
@@ -8227,7 +8467,9 @@ fn a_file_on_its_way_is_shown_and_can_be_stopped() {
     std::fs::write(&other, &bytes[..2_000_000]).unwrap();
     paste(&c, &other.to_string_lossy());
     c.wait_until("it to be shown on its way", |c| c.lines()[29].contains("↑ "));
-    interrupt(&c);
+    // (Nothing is on the line yet: the path is typed when the file has
+    // arrived. So there is no line to give up first, and a Ctrl+C here
+    // would be answered at any moment, the first letter of `exit` with it.)
     c.send(b"exit\r");
     c.wait_until("the tab to be gone", |c| !c.lines()[0].contains("farbox"));
     c.wait_until("the status bar to have nothing of it", |c| !c.lines()[29].contains('↑'));

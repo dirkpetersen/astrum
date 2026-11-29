@@ -61,10 +61,13 @@ There is no Windows build: Astrum is made for Unix-like systems, from how it kee
 2. Open that distribution in Windows Terminal, and use the [one-line install](#the-one-line-install) there.
 3. Run `astrum`. Your shells are the distribution's, and so are the files the agent works with; your Windows drives are under `/mnt/c` and so on.
 
-> Astrum under WSL2 has not been tried yet. What we expect to work differently there:
+> Astrum under WSL2 is in use, but is not tried there before each release. What works differently there:
 >
 > - **Copying** is always sent to the terminal (as OSC 52), which Windows Terminal is meant to put on the Windows clipboard. If it does not, `ASTRUM_CLIPBOARD_TOOL=clip.exe` set before starting `astrum` hands the text to Windows' own `clip.exe` as well, which may garble letters outside plain ASCII.
-> - **Links** are opened with `xdg-open`, which in WSL often has no browser to open. Set `ASTRUM_OPEN_TOOL=wslview` (from the `wslu` package) or `ASTRUM_OPEN_TOOL=explorer.exe` to open them in your Windows browser.
+> - **Links** are opened with `xdg-open`, which in WSL often has no browser to open. Where it is missing or fails, Astrum gives the link to `wslview` (from the `wslu` package), and then to Windows itself, so it opens in your Windows browser. `ASTRUM_OPEN_TOOL` names another program to use.
+> - **Pasting.** Right-click a pane → Paste reads the Windows clipboard (through `powershell.exe`). Windows Terminal's own paste works as well: <kbd>Ctrl+Shift+V</kbd>, or <kbd>Shift</kbd> with the right button, since the right button alone opens Astrum's menu.
+> - **API keys** stored with `/key` are kept in a file only you can read, as WSL has no keyring running (see [Providers and models](providers.html#storing-a-key-with-key)).
+> - **Windows Terminal's own keys.** It keeps <kbd>Alt+Shift</kbd> with the arrow keys for its own panes; Astrum's panes are resized with <kbd>Ctrl+B</kbd>, then <kbd>Alt</kbd> and an arrow.
 > - **Sessions** run as long as the distribution does. A restart of Windows, or `wsl --shutdown`, stops them; their tabs come back the next time, as after any restart (see [Sessions that come back](sessions.html)).
 > - **The login service** needs systemd, which a distribution has only when its `/etc/wsl.conf` says `systemd=true` under `[boot]`.
 >

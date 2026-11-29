@@ -205,6 +205,83 @@ fn set_clipboard(text: &str) {
     }
 }
 
+/// The program that prints the text on this machine's clipboard, if there
+/// is one to run: what "Paste" on a pane's menu asks for. ASTRUM_PASTE_TOOL
+/// names another, or "none". There is none on a machine reached over ssh
+/// with no display of its own: the clipboard is the terminal's, on the
+/// machine in front of the user, and the terminal's own paste is the way.
+fn clipboard_reader() -> Option<(String, Vec<String>)> {
+    let named = |name: &str| std::env::var(name).ok().filter(|t| !t.is_empty());
+    match named("ASTRUM_PASTE_TOOL").as_deref() {
+        Some("none") => return None,
+        Some(tool) => return Some((tool.to_string(), Vec::new())),
+        None => {}
+    }
+    // (Told to leave the clipboard to the terminal: that goes for reading it too.)
+    if named("ASTRUM_CLIPBOARD_TOOL").as_deref() == Some("none") {
+        return None;
+    }
+    let on_path = |tool: &str| std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(tool).is_file()));
+    let with = |tool: &str, args: &[&str]| Some((tool.to_string(), args.iter().map(|a| a.to_string()).collect()));
+    if cfg!(target_os = "macos") {
+        return on_path("pbpaste").then(|| with("pbpaste", &[])).flatten();
+    }
+    if named("WAYLAND_DISPLAY").is_some() && on_path("wl-paste") {
+        return with("wl-paste", &["--no-newline"]);
+    }
+    if named("DISPLAY").is_some() && on_path("xclip") {
+        return with("xclip", &["-selection", "clipboard", "-o"]);
+    }
+    if under_windows() && on_path("powershell.exe") {
+        return with("powershell.exe", &["-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw"]);
+    }
+    None
+}
+
+/// The text on this machine's clipboard, as a paste would bring it.
+fn clipboard_text() -> Option<String> {
+    let (tool, args) = clipboard_reader()?;
+    let out = Command::new(&tool).args(&args).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().filter(|out| out.status.success())?;
+    // (More than this is not something meant to be pasted at a prompt.)
+    if out.stdout.len() > 8 * 1024 * 1024 {
+        return None;
+    }
+    let text = pasted(&String::from_utf8_lossy(&out.stdout), tool.ends_with(".exe"));
+    (!text.is_empty()).then_some(text)
+}
+
+/// What a clipboard program printed, as the text to paste. Windows ends
+/// lines its own way, and its program adds an end of line of its own.
+fn pasted(printed: &str, windows: bool) -> String {
+    let text = if windows { printed.replace("\r\n", "\n") } else { printed.to_string() };
+    let text = if windows { text.strip_suffix('\n').unwrap_or(&text).to_string() } else { text };
+    // (The mark that ends a paste is not let through inside one.)
+    text.replace("\x1b[201~", "")
+}
+
+/// Is this Linux the one that Windows runs (WSL)? Its kernel says so.
+fn under_windows() -> bool {
+    cfg!(target_os = "linux") && std::fs::read_to_string("/proc/sys/kernel/osrelease").is_ok_and(|release| said_by_windows(&release))
+}
+
+fn said_by_windows(release: &str) -> bool {
+    let release = release.to_ascii_lowercase();
+    release.contains("microsoft") || release.contains("wsl")
+}
+
+/// The programs that open a link on this machine, to be tried in turn,
+/// each with what goes before the link. On a Mac and on Linux there is
+/// the one there always was. Linux run by Windows often has no browser
+/// of its own, and none of what `xdg-open` needs: after that has been
+/// tried, the link is given to Windows.
+fn openers(mac: bool, windows: bool) -> Vec<(&'static str, &'static [&'static str])> {
+    match (mac, windows) {
+        (true, _) => vec![("open", &[])],
+        (false, false) => vec![("xdg-open", &[])],
+        (false, true) => vec![("xdg-open", &[]), ("wslview", &[]), ("rundll32.exe", &["url.dll,FileProtocolHandler"])],
+    }
+}
+
 /// Open a link the way this machine opens links. ASTRUM_OPEN_TOOL names
 /// another program to hand it to, or "none".
 fn open_url(url: &str) {
@@ -213,17 +290,24 @@ fn open_url(url: &str) {
         return;
     }
     let chosen = std::env::var("ASTRUM_OPEN_TOOL").ok().filter(|t| !t.is_empty());
-    let tool = match chosen.as_deref() {
+    let tools: Vec<(String, &'static [&'static str])> = match chosen.as_deref() {
         Some("none") => return,
-        Some(tool) => tool,
-        None if cfg!(target_os = "macos") => "open",
-        None => "xdg-open",
+        Some(tool) => vec![(tool.to_string(), &[])],
+        None => openers(cfg!(target_os = "macos"), under_windows()).into_iter().map(|(tool, before)| (tool.to_string(), before)).collect(),
     };
-    if let Ok(mut child) = Command::new(tool).arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
-        std::thread::spawn(move || {
-            let _ = child.wait();
-        });
-    }
+    let url = url.to_string();
+    // (Waited for off to the side: the next is tried only when one is not
+    // there, or says it could not.)
+    std::thread::spawn(move || {
+        for (tool, before) in tools {
+            let began = std::time::Instant::now();
+            let ran = Command::new(&tool).args(before).arg(&url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+            // (One that took its time was a browser being used, however it ended.)
+            if ran.is_ok_and(|status| status.success()) || began.elapsed() > Duration::from_secs(3) {
+                break;
+            }
+        }
+    });
 }
 
 /// Does the terminal we are running in understand 24-bit color? Terminals
@@ -435,6 +519,10 @@ pub fn attach(session: &str, watch: bool, layout: Option<String>) -> Result<Stri
             watch,
             // (Opened once: not again when the session sends this terminal back to itself.)
             layout: layout.take(),
+            agent: crate::keyagent::own().map(|p| p.to_string_lossy().into_owned()),
+            // (A terminal that only watches changes nothing, and is given nothing to pass on.)
+            keys: if watch { Vec::new() } else { key_variables() },
+            pastes: !watch && clipboard_reader().is_some(),
         };
         proto::send_client_msg(&mut stream, &ClientMsg::Hello(hello))?;
         let (reason, next) = attached(&mut stream, keyboard, (cols, rows))?;
@@ -474,6 +562,11 @@ fn attached(stream: &mut UnixStream, keyboard: bool, (cols, rows): (u16, u16)) -
     let reason = Arc::new(Mutex::new(String::from("lost the connection to the session server")));
     let next: Arc<Mutex<Next>> = Arc::new(Mutex::new(None));
 
+    // Text read from the clipboard on the session's asking, for the loop
+    // below to send: it alone writes to the session.
+    let to_paste: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let to_paste_r = to_paste.clone();
+
     // Server -> terminal.
     let mut reader = stream.try_clone()?;
     let (done_r, reason_r, next_r) = (done.clone(), reason.clone(), next.clone());
@@ -488,6 +581,15 @@ fn attached(stream: &mut UnixStream, keyboard: bool, (cols, rows): (u16, u16)) -
                 }
                 Ok(ServerFrame::Msg(ServerMsg::Clipboard(text))) => set_clipboard(&text),
                 Ok(ServerFrame::Msg(ServerMsg::OpenUrl(url))) => open_url(&url),
+                Ok(ServerFrame::Msg(ServerMsg::Paste)) => {
+                    // (Off to the side: some of these programs take their time.)
+                    let slot = to_paste_r.clone();
+                    std::thread::spawn(move || {
+                        if let Some(text) = clipboard_text() {
+                            *slot.lock().unwrap() = Some(text);
+                        }
+                    });
+                }
                 Ok(ServerFrame::Msg(ServerMsg::Browse { tool, url, proxy, profile, name })) => crate::browser::open(&tool, proxy, &profile, &name, url.as_deref()),
                 Ok(ServerFrame::Msg(ServerMsg::Bye { reason })) => {
                     *reason_r.lock().unwrap() = reason;
@@ -524,6 +626,11 @@ fn attached(stream: &mut UnixStream, keyboard: bool, (cols, rows): (u16, u16)) -
             Ok(false) => {}
             Err(_) => break,
         }
+        if let Some(text) = to_paste.lock().unwrap().take() {
+            if proto::send_client_msg(stream, &ClientMsg::Event(crossterm::event::Event::Paste(text))).is_err() {
+                break;
+            }
+        }
         // A change of size is not always reported: one that arrives in the
         // same instant as input (a window that is split shrinks and loses
         // the focus at once) is dropped by the event reader, and the session
@@ -548,7 +655,7 @@ fn attached(stream: &mut UnixStream, keyboard: bool, (cols, rows): (u16, u16)) -
 pub fn info(session: &str) -> Option<SessionInfo> {
     let mut stream = connect(session)?;
     stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
-    let hello = Hello { version: proto::VERSION, cols: 80, rows: 24, cwd: None, control: true, truecolor: None, fg: None, bg: None, opens_links: false, browses: false, scripted: false, images: Default::default(), cell_px: (0, 0), notify: None, editor: None, switches: false, came_from: None, astrum: None, exe: None, watch: false, layout: None };
+    let hello = Hello { version: proto::VERSION, cols: 80, rows: 24, cwd: None, control: true, truecolor: None, fg: None, bg: None, opens_links: false, browses: false, scripted: false, images: Default::default(), cell_px: (0, 0), notify: None, editor: None, switches: false, came_from: None, astrum: None, exe: None, watch: false, layout: None, agent: None, keys: Vec::new(), pastes: false };
     proto::send_client_msg(&mut stream, &ClientMsg::Hello(hello)).ok()?;
     proto::send_client_msg(&mut stream, &ClientMsg::Info).ok()?;
     loop {
@@ -563,7 +670,7 @@ pub fn info(session: &str) -> Option<SessionInfo> {
 /// Stop a session: its shells are closed. Returns false if it was not running.
 pub fn kill(session: &str) -> bool {
     let Some(mut stream) = connect(session) else { return false };
-    let hello = ClientMsg::Hello(Hello { version: proto::VERSION, cols: 80, rows: 24, cwd: None, control: true, truecolor: None, fg: None, bg: None, opens_links: false, browses: false, scripted: false, images: Default::default(), cell_px: (0, 0), notify: None, editor: None, switches: false, came_from: None, astrum: None, exe: None, watch: false, layout: None });
+    let hello = ClientMsg::Hello(Hello { version: proto::VERSION, cols: 80, rows: 24, cwd: None, control: true, truecolor: None, fg: None, bg: None, opens_links: false, browses: false, scripted: false, images: Default::default(), cell_px: (0, 0), notify: None, editor: None, switches: false, came_from: None, astrum: None, exe: None, watch: false, layout: None, agent: None, keys: Vec::new(), pastes: false });
     if proto::send_client_msg(&mut stream, &hello).is_err() || proto::send_client_msg(&mut stream, &ClientMsg::Kill).is_err() {
         return false;
     }
@@ -580,7 +687,7 @@ pub fn kill(session: &str) -> bool {
 /// where a command was waited for.
 pub fn control(session: &str, what: proto::Control) -> Result<(bool, String, Option<i32>)> {
     let Some(mut stream) = connect(session) else { bail!("session `{session}` is not running") };
-    let hello = Hello { version: proto::VERSION, cols: 80, rows: 24, cwd: None, control: true, truecolor: None, fg: None, bg: None, opens_links: false, browses: false, scripted: false, images: Default::default(), cell_px: (0, 0), notify: None, editor: None, switches: false, came_from: None, astrum: None, exe: None, watch: false, layout: None };
+    let hello = Hello { version: proto::VERSION, cols: 80, rows: 24, cwd: None, control: true, truecolor: None, fg: None, bg: None, opens_links: false, browses: false, scripted: false, images: Default::default(), cell_px: (0, 0), notify: None, editor: None, switches: false, came_from: None, astrum: None, exe: None, watch: false, layout: None, agent: None, keys: Vec::new(), pastes: false };
     proto::send_client_msg(&mut stream, &ClientMsg::Hello(hello))?;
     proto::send_client_msg(&mut stream, &ClientMsg::Control(what))?;
     loop {
@@ -652,7 +759,7 @@ pub fn upgrade(session: &str, force: bool) -> Result<String> {
             exe = other;
         }
     }
-    let hello = Hello { version: proto::VERSION, cols: 80, rows: 24, cwd: None, control: true, truecolor: None, fg: None, bg: None, opens_links: false, browses: false, scripted: false, images: Default::default(), cell_px: (0, 0), notify: None, editor: None, switches: false, came_from: None, astrum: None, exe: None, watch: false, layout: None };
+    let hello = Hello { version: proto::VERSION, cols: 80, rows: 24, cwd: None, control: true, truecolor: None, fg: None, bg: None, opens_links: false, browses: false, scripted: false, images: Default::default(), cell_px: (0, 0), notify: None, editor: None, switches: false, came_from: None, astrum: None, exe: None, watch: false, layout: None, agent: None, keys: Vec::new(), pastes: false };
     proto::send_client_msg(&mut stream, &ClientMsg::Hello(hello))?;
     proto::send_client_msg(&mut stream, &ClientMsg::Upgrade { exe, force })?;
     let said = loop {
@@ -679,6 +786,20 @@ pub fn upgrade(session: &str, force: bool) -> Result<String> {
     }
 }
 
+/// The providers' key variables that are set in this shell, with what
+/// they hold: a session started before one of them was set is given it
+/// as this terminal attaches.
+fn key_variables() -> Vec<(String, String)> {
+    let (cfg, _) = crate::config::Config::load();
+    let mut found: Vec<(String, String)> = Vec::new();
+    for name in cfg.providers.values().filter_map(|p| p.api_key_env.clone()) {
+        if let Some(value) = std::env::var(&name).ok().filter(|v| !v.is_empty() && !found.iter().any(|(known, _)| *known == name)) {
+            found.push((name, value));
+        }
+    }
+    found
+}
+
 /// Ask a running session to read its providers again, passing along the
 /// key variables as this shell has them. Returns the session's report.
 pub fn reload(session: &str) -> Result<String> {
@@ -692,7 +813,7 @@ pub fn reload(session: &str) -> Result<String> {
             env.push((name, value));
         }
     }
-    let hello = Hello { version: proto::VERSION, cols: 80, rows: 24, cwd: None, control: true, truecolor: None, fg: None, bg: None, opens_links: false, browses: false, scripted: false, images: Default::default(), cell_px: (0, 0), notify: None, editor: None, switches: false, came_from: None, astrum: None, exe: None, watch: false, layout: None };
+    let hello = Hello { version: proto::VERSION, cols: 80, rows: 24, cwd: None, control: true, truecolor: None, fg: None, bg: None, opens_links: false, browses: false, scripted: false, images: Default::default(), cell_px: (0, 0), notify: None, editor: None, switches: false, came_from: None, astrum: None, exe: None, watch: false, layout: None, agent: None, keys: Vec::new(), pastes: false };
     proto::send_client_msg(&mut stream, &ClientMsg::Hello(hello))?;
     proto::send_client_msg(&mut stream, &ClientMsg::Reload { env })?;
     loop {
@@ -721,6 +842,27 @@ pub fn session_names() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_clipboard_program_prints_is_made_the_text_to_paste() {
+        assert_eq!(pasted("one\ntwo\n", false), "one\ntwo\n");
+        // Windows' line ends, and the one its program adds.
+        assert_eq!(pasted("one\r\ntwo\r\n", true), "one\ntwo");
+        // Nothing in it can end the paste early.
+        assert_eq!(pasted("safe\x1b[201~rm -rf", false), "saferm -rf");
+    }
+
+    #[test]
+    fn a_link_is_given_to_windows_only_on_the_linux_that_windows_runs() {
+        assert!(said_by_windows("5.15.167.4-microsoft-standard-WSL2\n") && said_by_windows("4.4.0-19041-Microsoft"));
+        assert!(!said_by_windows("6.8.0-45-generic") && !said_by_windows("24.1.0"));
+        // A Mac and any other Linux open links with what they always did, and nothing else.
+        assert_eq!(openers(true, false), [("open", &[] as &[&str])]);
+        assert_eq!(openers(false, false), [("xdg-open", &[] as &[&str])]);
+        // There, what Linux has is tried first, then Windows' own.
+        let tried: Vec<&str> = openers(false, true).iter().map(|(tool, _)| *tool).collect();
+        assert_eq!(tried, ["xdg-open", "wslview", "rundll32.exe"]);
+    }
 
     #[test]
     fn a_terminals_color_answers_are_read() {

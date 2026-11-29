@@ -41,7 +41,21 @@ pub struct Inner {
     pub host: String,
     /// What `uname -s` says there: Linux, Darwin, FreeBSD.
     pub os: String,
+    /// The home folder there, to show a folder under it as `~/…`. Empty
+    /// when that shell did not say.
+    #[serde(default)]
+    pub home: String,
     pub cwd: Option<String>,
+}
+
+impl Inner {
+    /// A folder there as the status bar shows it: under the home folder, with `~` for that.
+    pub fn tildify(&self, path: &str) -> String {
+        match path.strip_prefix(self.home.as_str()) {
+            Some(rest) if self.home.len() > 1 && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
+            _ => path.to_string(),
+        }
+    }
 }
 
 impl Inner {
@@ -108,37 +122,39 @@ pub fn script(kind: Kind, secret: &str) -> String {
             "_astrum_d(){ [ -n \"$COMP_LINE\" ]&&return;[ \"$BASH_COMMAND\" = _astrum_s ]&&{ _astrum_p=;return;};[ -z \"$_astrum_p\" ]&&return;_astrum_p=;_astrum_x=1;",
             "printf '\\033]133;C;k=%s;cmd=%s\\a' \"$_astrum_k\" \"$(HISTTIMEFORMAT= builtin history 1|sed 's/^ *[0-9]* *//')\";};",
             "trap _astrum_d DEBUG;PROMPT_COMMAND=\"_astrum_s${PROMPT_COMMAND:+;$PROMPT_COMMAND};_astrum_e\";",
-            "printf '\\033]133;S;k=%s;ok;%s|%s|%s\\a' \"$_astrum_k\" \"${USER:-$(id -un)}\" \"${HOSTNAME:-$(hostname)}\" \"$(uname -s)\"",
+            "printf '\\033]133;S;k=%s;ok;%s|%s|%s|%s\\a' \"$_astrum_k\" \"${USER:-$(id -un)}\" \"${HOSTNAME:-$(hostname)}\" \"$(uname -s)\" \"$HOME\"",
         ),
         Kind::Zsh => concat!(
             "_astrum_k=SECRET;_astrum_x=;",
             "_astrum_precmd(){ local r=$?;[[ -n $_astrum_x ]]&&printf '\\033]133;D;k=%s;%s\\a' $_astrum_k $r;_astrum_x=;printf '\\033]7;file://%s%s\\a\\033]133;A;k=%s\\a' \"$HOST\" \"${PWD//\\%/%25}\" $_astrum_k;};",
             "_astrum_preexec(){ _astrum_x=1;printf '\\033]133;C;k=%s;cmd=%s\\a' $_astrum_k \"${1//[[:cntrl:]]/ }\";};",
             "autoload -Uz add-zsh-hook;add-zsh-hook precmd _astrum_precmd;add-zsh-hook preexec _astrum_preexec;",
-            "printf '\\033]133;S;k=%s;ok;%s|%s|%s\\a' $_astrum_k \"${USER:-$(id -un)}\" \"$HOST\" \"$(uname -s)\"",
+            "printf '\\033]133;S;k=%s;ok;%s|%s|%s|%s\\a' $_astrum_k \"${USER:-$(id -un)}\" \"$HOST\" \"$(uname -s)\" \"$HOME\"",
         ),
         Kind::Fish => concat!(
             "set -g _astrum_k SECRET;",
             "function _astrum_preexec --on-event fish_preexec;printf '\\e]133;C;k=%s;cmd=%s\\a' $_astrum_k (string replace -ra '[[:cntrl:]]' ' ' -- \"$argv[1]\");end;",
             "function _astrum_postexec --on-event fish_postexec;printf '\\e]133;D;k=%s;%s\\a' $_astrum_k $status;end;",
             "function _astrum_prompt --on-event fish_prompt;printf '\\e]7;file://%s%s\\a\\e]133;A;k=%s\\a' (hostname) (string replace -a '%' '%25' -- \"$PWD\") $_astrum_k;end;",
-            "printf '\\e]133;S;k=%s;ok;%s|%s|%s\\a' $_astrum_k \"$USER\" (hostname) (uname -s)",
+            "printf '\\e]133;S;k=%s;ok;%s|%s|%s|%s\\a' $_astrum_k \"$USER\" (hostname) (uname -s) \"$HOME\"",
         ),
     };
     text.replace("SECRET", secret)
 }
 
-/// What the last line said of where it is: `user|host|system`.
+/// What the last line said of where it is: `user|host|system|home folder`.
 pub fn arrived(kind: Kind, answer: &str) -> Inner {
     // (It is that shell's word for who and where it is, shown on the
     // status bar: nothing but plain characters, and not many.)
     let plain = |part: &str| part.trim().chars().filter(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_')).take(40).collect::<String>();
-    let mut parts = answer.split('|').map(plain);
-    let mut next = || parts.next().unwrap_or_default();
+    let mut parts = answer.splitn(4, '|');
+    let mut next = || parts.next().map(plain).unwrap_or_default();
     let (user, host, os) = (next(), next(), next());
+    // (A path, as it is: only compared with the paths that shell reports.)
+    let home = parts.next().map(|h| h.trim().trim_end_matches('/')).filter(|h| h.starts_with('/') && h.len() <= 400 && !h.contains(char::is_control)).unwrap_or_default().to_string();
     // (The short name: what a prompt shows.)
     let host = host.split('.').next().unwrap_or_default().to_string();
-    Inner { kind, user, host, os, cwd: None }
+    Inner { kind, user, host, os, home, cwd: None }
 }
 
 /// Whether a command line starts a program that usually ends in another
@@ -208,6 +224,14 @@ mod tests {
         let there = arrived(Kind::Bash, "deploy|web-3.example.com|Linux");
         assert_eq!((there.label().as_str(), there.host.as_str(), there.os.as_str()), ("deploy@web-3", "web-3", "Linux"));
         assert_eq!(arrived(Kind::Fish, "||").label(), "another shell");
+        // Its home folder, when it says: a folder under it is shown from `~`.
+        let there = arrived(Kind::Bash, "deploy|web-3.example.com|Linux|/home/deploy/");
+        assert_eq!(there.home, "/home/deploy");
+        assert_eq!((there.tildify("/home/deploy"), there.tildify("/home/deploy/src/app"), there.tildify("/home/deployer/x"), there.tildify("/srv")), ("~".into(), "~/src/app".into(), "/home/deployer/x".into(), "/srv".into()));
+        // One that did not say (an older one, still running), or said what is no path: as it is.
+        assert_eq!(arrived(Kind::Bash, "deploy|web-3|Linux").tildify("/home/deploy/src"), "/home/deploy/src");
+        assert_eq!(arrived(Kind::Bash, "root|box|Linux|/").tildify("/etc"), "/etc");
+        assert_eq!(arrived(Kind::Bash, "me|box|Linux|not a path").home, "");
         assert_eq!(arrived(Kind::Zsh, "root").label(), "root");
         // What it says of itself is not trusted to be a name.
         let odd = arrived(Kind::Bash, &format!("me\x1b[31m; rm|{}|Lin ux", "h".repeat(90)));

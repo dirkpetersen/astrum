@@ -2950,6 +2950,106 @@ Known before it starts:
   `ProxyJump` in the user's `ssh` config. To be said in the
   documentation, whatever else is done
 
+## Wave 14 → v0.14.0: the first contributions from outside
+
+Not planned: it came. On 2026-11-28 Dirk Petersen
+([@dirkpetersen](https://github.com/dirkpetersen)), who runs Astrum on
+servers he reaches with `ssh -A` and under WSL, sent two pull requests,
+and with them a list of things he had run into. This wave is his work,
+reviewed and finished here, and that list.
+
+How a contribution is taken in, as it was done here and is to be done
+again: the pull request is pointed at the wave's branch and merged there
+as it is, so that its author stays the author of his commits; what the
+review finds is fixed in commits of our own after it; the wave is merged
+to `main` with a merge commit, never squashed, so those commits arrive
+with their author; and the changelog and the release notes name him.
+
+The rule the owner set for all of it: nothing may get worse for anyone
+Astrum already works for. Each change acts only where something was
+missing or did not work, and is tested for leaving the rest alone.
+
+### Slice 1: the SSH key agent, after the connection is made again — done
+
+[#23](https://github.com/robert-mcdermott/astrum/pull/23), by Dirk Petersen.
+
+- [x] A session's shells are given one path for `SSH_AUTH_SOCK` that
+      does not change, a link beside the session's socket, which the
+      server points at the agent of the terminal that attached last, and
+      at another's when that one leaves
+- [x] Review. One thing changed: the link was given to every shell,
+      also in a session started with no agent at all, where a shell
+      startup file that starts `ssh-agent` on finding none then started
+      none. A server that was given no agent variable now gives none
+      either, as before 0.14
+- [x] An end-to-end test of the link: it follows the newest login, is
+      left alone by a terminal that only watches and by one with no
+      agent, goes back when the newest leaves, stays when none is left
+
+### Slice 2: Claude Code, given its own conversation back — done
+
+[#24](https://github.com/robert-mcdermott/astrum/pull/24), by Dirk Petersen.
+
+- [x] A pane where Claude Code was running is saved with that
+      instance's conversation id, read from the file Claude Code keeps
+      for each instance that runs, and after a restart
+      `claude --resume <id>` is what **run again** types there
+- [x] Review. Four things changed:
+  - **it typed the command by itself, by default,** in every pane, and
+    told each conversation that had been at work to go on: also one
+    started with its permission checks off, also in a session a service
+    manager starts with nobody there. `resume_claude` is `"ask"` unless
+    set; `"auto"` is as it was sent
+  - an option of Claude Code's not known here, with a word after it,
+    was kept without that word. Both are left out now, and the command
+    is then only offered
+  - without the id, any command line starting with `claude` was taken
+    for a conversation and told to go on. Only one that talks in the
+    terminal is, `claude --continue` is only offered, and it is told
+    nothing
+  - a file left behind by an instance that ended without taking it away
+    could be taken for another program's, once the process number had
+    been given out again. A file last written before the process was
+    started is passed over
+- [x] An end-to-end test with a stand-in `claude`
+- Astrum needs nothing of Claude Code, and does none of this where it
+  is not installed. It does lean on a file of Claude Code's that is not
+  documented: if that changes, the conversation is not found, and what
+  was typed is offered as for any program
+
+### Slice 3: smaller things asked for — done
+
+All from Dirk Petersen's list.
+
+- [x] `/key` on a machine with no keyring (`secret-tool: The name is not
+      activatable`): the key is kept in a file only its owner can read
+- [x] A key variable set after the session started is taken from the
+      terminal that attaches, by a provider that has no key
+- [x] `~` on the status bar for a folder in a shell reached from a pane
+- [x] Links under WSL, where there is no `xdg-open`
+- [x] A pane resized by key: the prefix, then Alt and an arrow. (Asked
+      for as Alt+Shift with an arrow by itself. Shift is not told apart
+      on an arrow here, and Alt with an arrow by itself is the shell's;
+      a key of one's own can be given in `[keys]`)
+- [x] Paste on a pane's menu, where the terminal's machine can have its
+      clipboard read. Not over `ssh`: the clipboard is not there
+- [ ] Microsoft Foundry as a provider. Waiting on a try of it as a
+      provider of kind `anthropic` with its own address and key
+      variable, which may be all it takes
+
+### Slice 4: release prep, then the PR
+
+- [x] Two of the suite's tests made steady: both had failed, once each,
+      on the slowest runner (a click on a tab while the tab bar was
+      still being named; a Ctrl+C at a prompt with nothing typed at it)
+- [x] The tests' sandbox no longer passes on the developer's own key
+      agent or Claude Code folder
+- [x] Version 0.14.0 and the changelog
+- [x] The documentation, in the README and on the website, gone over
+      for all of it
+- [x] Every picture taken again, and the website built for 0.14.0
+- [ ] Released
+
 ## Future
 
 Ideas judged worth doing and not yet scheduled, in order of priority.
@@ -3146,3 +3246,25 @@ what it would give, and why it waited.
   can be told apart. Why it waited: it helps only on links slow enough to
   feel, and without those rules it could show a password or text the far
   side never got.
+- **A key agent for a session started without one** (looked at for
+  wave 14). A session started where there is no SSH key agent (a login
+  service at boot) gives its shells no `SSH_AUTH_SOCK`, so a terminal
+  that attaches later with an agent cannot lend it to them. Tabs opened
+  after such a terminal has attached could be given the session's link,
+  by setting the variable for each shell as it is started. Why it
+  waited: giving it to every shell from the start, which is what would
+  also reach the tabs restored at boot, stops shell startup files that
+  start `ssh-agent` on finding none; and nobody has asked for the half
+  that is safe.
+- **Paste on a pane's menu over `ssh`** (looked at for wave 14). The
+  menu's Paste reads the clipboard of the machine the terminal's
+  `astrum` runs on, and over `ssh` that is not the machine in front of
+  the user. A terminal can be asked for its clipboard (OSC 52, as a
+  question), which would work from anywhere. Why it waited: most
+  terminals refuse the question or ask the user each time, since a
+  program reading the clipboard unasked is how passwords leak; and the
+  terminal's own paste already works there.
+- **Saying so when a link could not be opened** (noticed in wave 14).
+  When no program opens a link, nothing is said. The terminal's
+  `astrum` could tell the session, which could say what to set. Small;
+  nobody has been caught by it since links under WSL were seen to.

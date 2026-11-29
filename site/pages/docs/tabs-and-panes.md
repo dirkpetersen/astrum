@@ -66,7 +66,7 @@ A tab can be split into panes, each with a shell of its own, and split again as 
 | Split side by side | right-click the pane → Split right, or `≡ menu` → Split right | <kbd>Ctrl+B</kbd> <kbd>\|</kbd> or <kbd>%</kbd> |
 | Split one above the other | right-click the pane → Split down, or `≡ menu` → Split down | <kbd>Ctrl+B</kbd> <kbd>-</kbd> or <kbd>"</kbd> |
 | Move between panes | click the pane | <kbd>Ctrl+B</kbd> and an arrow key |
-| Resize panes | drag the divider between them | |
+| Resize panes | drag the divider between them | <kbd>Ctrl+B</kbd>, then <kbd>Alt</kbd> and an arrow key |
 | Zoom one pane to fill the tab, and back | right-click it → Zoom / Unzoom, or `≡ menu` → Zoom pane | <kbd>Ctrl+B</kbd> <kbd>z</kbd> |
 | Move a pane, or have two change places | right-click it → Move this pane…, then click where it goes | <kbd>Ctrl+B</kbd> <kbd>M</kbd>, then click |
 | Close a pane | right-click it → Close pane | <kbd>Ctrl+B</kbd> <kbd>x</kbd>, or `exit` in its shell |
@@ -176,6 +176,7 @@ Paste the way you always do in your terminal app. What you paste goes to whereve
 With shell integration (zsh, bash and fish have it), Astrum knows where each command and what it printed begin and end. Right-click anywhere in a command or its output:
 
 - **Copy this command's output** copies everything it printed, however far it runs back into the scrollback.
+- **Paste** pastes the text on the clipboard, as your terminal's own paste does. It is on the menu where Astrum can read the clipboard of the machine its terminal runs on: a Mac (`pbpaste`), a Linux desktop (`wl-paste` or `xclip`), WSL (Windows' own). Reached over `ssh`, that machine has no clipboard of yours, and the menu does not offer it: use your terminal's paste, which is often <kbd>Shift</kbd> with the right button, or <kbd>Ctrl+Shift+V</kbd>. `ASTRUM_PASTE_TOOL` names another program that prints the clipboard, or `none`.
 - **Copy it with the command** copies the prompt and the command line too.
 
 What was copied is shown selected for a moment, so you can see it was the right one.
@@ -230,7 +231,7 @@ A web address in a pane can be followed, and so can a link a program marked as o
 
 Some terminals keep <kbd>Ctrl</kbd>-click for themselves (macOS Terminal is one); there, the right-click is the way.
 
-Astrum opens web and mail links and nothing else, with the system's own `open` (macOS) or `xdg-open` (Linux) on the machine where you ran `astrum`. A link to a file is not opened that way, because opening a file can mean running it; it can still be copied. `ASTRUM_OPEN_TOOL` names another program to open links with, or `none`.
+Astrum opens web and mail links and nothing else, with the system's own `open` (macOS) or `xdg-open` (Linux) on the machine where you ran `astrum`. Under WSL, where `xdg-open` is often missing, the link is then given to `wslview`, or to Windows itself. A link to a file is not opened that way, because opening a file can mean running it; it can still be copied. `ASTRUM_OPEN_TOOL` names another program to open links with, or `none`.
 
 ### File paths
 

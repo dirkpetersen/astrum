@@ -3,6 +3,103 @@
 Notable changes to Astrum, newest first. Each release corresponds to one wave
 in [ROADMAP.md](ROADMAP.md).
 
+## 0.14.0 — 2026-11-29
+
+The first release with work from someone other than its author. Two
+features came as pull requests from Dirk Petersen
+([@dirkpetersen](https://github.com/dirkpetersen)): your SSH key agent
+kept working in tabs that outlive the connection they were opened from,
+and Claude Code given its own conversation back after a restart. Six
+smaller things he asked for while using Astrum on Linux and under WSL
+are here as well. Thank you, Dirk.
+
+Nothing in it changes what Astrum does on a machine where it already did
+what you wanted: each of these acts only where something was missing or
+did not work.
+
+### Your key agent, after you connect again
+
+- You reach a machine with `ssh -A` and run Astrum there. Before, the
+  session's shells kept the `SSH_AUTH_SOCK` of the connection that
+  started the session server. When that connection closed, `git` and
+  `ssh` in every tab failed with `Error connecting to agent`, until the
+  shell was started again.
+- Now each session gives its shells one path that does not change,
+  `/tmp/astrum-<uid>/<session>.agent` (under `$ASTRUM_RUNTIME_DIR` when
+  that is set). Astrum points it at the agent of the terminal that
+  attached last. When that terminal leaves, it is pointed at another one
+  still attached that has an agent. `astrum --watch` does not change it.
+- Tabs that were open before you connected again have your key again,
+  with nothing to start over.
+- Shells started by an older Astrum keep their old path. Run
+  `export SSH_AUTH_SOCK=/tmp/astrum-$(id -u)/default.agent` in them once, or
+  open new tabs.
+- An older client attached to a new server works as before; it only does
+  not move the agent.
+- A session started where there is no agent at all (`SSH_AUTH_SOCK` not
+  set) is as it was: its shells are given none, so a startup file that
+  starts `ssh-agent` on finding none still does.
+
+Contributed by Dirk Petersen ([@dirkpetersen](https://github.com/dirkpetersen)),
+[#23](https://github.com/robert-mcdermott/astrum/pull/23).
+
+### Claude Code, after a restart
+
+- A pane where Claude Code was running, when the machine was restarted,
+  Astrum crashed or the session was killed, is offered its conversation
+  back: **run again** types `claude --resume <id>` at the fresh prompt,
+  with the options it was started with. A conversation that was at work
+  is also told "The system was interrupted. Please continue with the
+  previous work."; one that was waiting for you waits again.
+- Each pane gets its own conversation, also with several in the same
+  directory. Astrum finds it in the file Claude Code keeps for each
+  instance that runs (`~/.claude/sessions/<pid>.json`). A file left by
+  one that has ended is not taken for another program's.
+- `resume_claude = "auto"` types the command by itself, in every such
+  pane and with nobody asked, so it is for you to turn on. Anything typed
+  in the pane first stops it. `"off"` offers what was typed, as before.
+  It needs `restore = "all"`, the default.
+- Where Astrum is not sure, it only ever offers. An option of Claude
+  Code's that it does not know is left out of the command. Where the
+  file says nothing, and only one pane in that directory was running a
+  conversation, `claude --continue` is offered, and not told to go on.
+- Options with a secret in them are not kept; Claude Code is then
+  resumed without its options.
+
+Contributed by Dirk Petersen ([@dirkpetersen](https://github.com/dirkpetersen)),
+[#24](https://github.com/robert-mcdermott/astrum/pull/24).
+
+### Smaller things
+
+Asked for by Dirk Petersen ([@dirkpetersen](https://github.com/dirkpetersen)).
+
+- **A key where there is no keyring.** `/key` failed on a machine with no
+  keyring running (over ssh, on a server with no desktop, under WSL) with
+  `secret-tool: The name is not activatable`. The key is now kept there
+  in `~/.local/share/astrum/keys.json`, a file only you can read, and
+  `/key` says that is where it went. A Mac's keychain and a keyring that
+  is running are used as before; a keyring that is there and says no is
+  still an error, not a reason to write the key to a file.
+- **A key variable set after the session started.** A provider that had
+  no key is given one when a terminal attaches from a shell that has its
+  variable, and the session says so. A key the session already has is
+  never replaced this way: that is still `astrum reload`.
+- **`~` in a shell reached from a pane.** After `ssh` (or `sudo`, or into
+  a container) with Astrum carried in, the status bar showed the folder
+  there in full. It is now shown from `~`, as a folder here always was.
+- **Links under WSL.** `Ctrl+click` and Open link did nothing where there
+  is no `xdg-open`. On the Linux that Windows runs, and only there, the
+  link is then given to `wslview`, or to Windows itself.
+- **Resize a pane by key.** `Ctrl+B` then `Alt` and an arrow moves the
+  divider at the pane's edge, as dragging it does. The four actions
+  (`resize_left` and the others) can be given keys of their own in
+  `[keys]`; `Alt` with an arrow by itself stays the shell's.
+- **Paste on a pane's menu.** Right-click a pane → Paste pastes the text
+  on the clipboard, where Astrum can read it: on a Mac, on a Linux
+  desktop, under WSL. Over ssh it cannot (the clipboard is on the machine
+  in front of you), and the menu does not offer it there.
+  `ASTRUM_PASTE_TOOL` names another program to read it with, or `none`.
+
 ## 0.13.0 — 2026-11-18
 
 Three more ways a [tab on another machine](https://robert-mcdermott.github.io/astrum/docs/other-machines.html)

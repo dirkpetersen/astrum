@@ -17,7 +17,7 @@ Nothing in Astrum needs a keyboard shortcut. The tab bar, the status bar and eve
 | Close a tab | click its `✕`, or middle-click it | <kbd>Ctrl+B</kbd> <kbd>x</kbd> in its last pane, or `exit` |
 | Split a pane | right-click it → Split right / Split down | <kbd>Ctrl+B</kbd> <kbd>\|</kbd> / <kbd>-</kbd> |
 | Go to another pane | click it | <kbd>Ctrl+B</kbd> and an arrow key |
-| Resize panes | drag the divider between them | |
+| Resize panes | drag the divider between them | <kbd>Ctrl+B</kbd>, then <kbd>Alt</kbd> and an arrow key |
 | Zoom a pane, and back | right-click it → Zoom / Unzoom | <kbd>Ctrl+B</kbd> <kbd>z</kbd> |
 | Close a pane | right-click it → Close pane | <kbd>Ctrl+B</kbd> <kbd>x</kbd>, or `exit` in its shell |
 | Scroll back | turn the mouse wheel over the pane | <kbd>Shift+PageUp</kbd> / <kbd>Shift+PageDown</kbd> |
@@ -26,6 +26,7 @@ Nothing in Astrum needs a keyboard shortcut. The tab bar, the status bar and eve
 | Open or copy a link | right-click it → Open link / Copy link, or <kbd>Ctrl</kbd>-click it | |
 | Open a file a pane names, at its line | <kbd>Ctrl</kbd>-click it, or right-click it → Open in editor | |
 | Copy what a command printed | right-click it → Copy this command's output | |
+| Paste | your terminal's own paste; or right-click the pane → Paste, where Astrum can read the clipboard (not over `ssh`) | your terminal's own paste key |
 | Go from prompt to prompt | right-click the pane → Previous prompt / Next prompt | <kbd>[</kbd> / <kbd>]</kbd> in copy mode |
 | Open a pane's history in your editor | right-click the pane → Open the history in my editor | |
 | Talk to the agent | click the `SHELL` chip | <kbd>Ctrl+Space</kbd> |

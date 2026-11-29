@@ -285,7 +285,9 @@ On these, running `ssh` in an ordinary tab and [taking the agent in](#taking-the
 
 ## Things to know about tabs on other machines
 
-- `ssh` is run with the environment the session server was started with, so it uses the SSH key agent (`SSH_AUTH_SOCK`) from then. A server started as a [login service](login-service.html) has a bare environment, without one.
+- `ssh` is run with the environment the session server was started with. A server started as a [login service](login-service.html) has a bare environment.
+- The SSH key agent (`SSH_AUTH_SOCK`) is not the one from when the server started. Every shell in a session, and `ssh` from it, uses `/tmp/astrum-<uid>/<session>.agent`, which Astrum points at the agent of the terminal that attached last. So after you connect again with `ssh -A`, tabs that were already open have your key again. When that terminal leaves, it is pointed at another one still attached that has an agent.
+- A session started where there is no key agent at all (as a login service is) gives its shells none either, as before; start the session from a login that has one.
 - `ASTRUM_SSH`, set before the session starts, names a program to run in place of `ssh`. It is given the same arguments `ssh` would be: `-T`, what you typed for the machine, and the one command Astrum runs there.
 - Shells there belong to no one connection, so they have no agent forwarding and no X forwarding.
 - After a long absence, or when this machine was restarted, the screen and its history are shown as they now stand; pictures are not carried over then, and links lose their targets.
