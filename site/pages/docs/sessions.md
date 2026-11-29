@@ -115,6 +115,24 @@ The programs that were running are not started again by themselves. Under what a
 
 Click **run again** on the status bar (or press <kbd>Ctrl+B</kbd> <kbd>!</kbd>) and the command is typed at the fresh prompt, in the pane's old folder, and sent: nothing ever runs without that click. The offer goes once you type anything else in the pane. The command line is kept as the shell integration saw it typed, with its arguments; without shell integration, only the program's name. It is kept with what was on screen, so only with `restore = "all"` (the default). Nothing is kept from a shell inside the pane's own (after `ssh` or `sudo -s`): what ran there is not to be run here. **run again** types only at an empty prompt. A command line with something in it that looks like a secret (a token, a password given as an option) is not kept at all. A pane that was inside a full-screen program when the session was saved comes back with the scrollback from before that program started.
 
+### Claude Code gets its own conversation back
+
+A pane where [Claude Code](https://claude.com/claude-code) was running is offered its own conversation again: **run again** types `claude --resume <id>` at the fresh prompt, with the options it was started with (`--model`, `--allowedTools`, `--permission-mode` and the like). If it was at work, it is also told "The system was interrupted. Please continue with the previous work." If it was waiting for you, it waits again. Each pane gets its own conversation, even with several in the same folder.
+
+```text
+   was running: claude --model opus --resume 3f2c…
+```
+
+`resume_claude` in `config.toml` says how:
+
+| Value | What happens after a restart |
+| --- | --- |
+| `"ask"` (the default) | The command is offered with **run again**. Nothing runs by itself. |
+| `"auto"` | Astrum types it by itself, in every such pane, with nobody asked. One that was started with its permission checks off goes on working that way. Anything typed in the pane first stops it. |
+| `"off"` | What was typed is offered, as for any other program. |
+
+Where Astrum is not sure, it only offers, whatever the setting: when Claude Code was started with an option Astrum does not know (that option is left out of the command), or when the conversation's id could not be found (`claude --continue` is offered then, and only where one pane in that folder was running it). Astrum needs nothing of Claude Code: where it is not installed, none of this happens.
+
 What is saved lives in `~/.local/share/astrum/sessions/`, a folder for each session, readable only by you. With `restore = "all"` it includes whatever was on screen, which may include things you would rather not keep on disk; see below.
 
 ## How much is kept

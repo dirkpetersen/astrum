@@ -88,8 +88,8 @@ A server started by the service manager does not come from one of your shells, s
 
 What that means:
 
-- API keys set in your shell's startup files do not reach it. Run `astrum reload` from a shell that has them to pass them in, or store them with `/key` in the agent panel, which needs nothing in the environment at all. See [Providers](providers.html).
-- A [tab on another machine](other-machines.html) runs `ssh` with the server's environment, so it does not see your SSH key agent (`SSH_AUTH_SOCK`). Whatever `ssh` then asks, such as a key's passphrase, is asked in the pane.
+- API keys set in your shell's startup files do not reach it when it starts. A provider that has no key is given one the first time you attach from a shell that has its variable; `astrum reload` from such a shell passes them all in, also changed ones. Or store them with `/key` in the agent panel, which needs nothing in the environment at all. See [Providers](providers.html).
+- A [tab on another machine](other-machines.html) runs `ssh` with the server's environment, so it does not see your SSH key agent (`SSH_AUTH_SOCK`), and neither do the session's shells: a session started with no agent gives none. Whatever `ssh` then asks, such as a key's passphrase, is asked in the pane.
 - After changing any of the variables above, run `astrum service install` again to write them into the service.
 
 ## Checking on it

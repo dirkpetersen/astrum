@@ -39,8 +39,9 @@ three exceptions:
 - `scrollback` and `shell` apply to shells started afterwards.
 - `truecolor` applies to terminals that attach afterwards: detach
   (`≡ menu` → Detach) and run `astrum` again.
-- A key held in an environment variable reaches a running session with
-  `astrum reload`, run in the shell that has it. See
+- A key held in an environment variable reaches a running session that has
+  none for that provider when you attach from a shell that has it, and
+  otherwise with `astrum reload`, run in the shell that has it. See
   [Providers and models](providers.html).
 
 If the file cannot be used as it is (a missing quote, a value that is not one
@@ -285,7 +286,8 @@ for setups that are not the usual one:
 | `ASTRUM_DATA_DIR` | The folder for saved sessions, saved conversations, the shell integration and the builds copied to other machines, in place of `~/.local/share/astrum`. |
 | `ASTRUM_RUNTIME_DIR` | The folder for the session sockets and the servers' logs, in place of `/tmp/astrum-<uid>`. Keep it short (`/tmp/astrum-test`): the path of a socket has a limited length. Sessions there are apart from the others. |
 | `ASTRUM_CLIPBOARD_TOOL` | The program copied text is handed to, in place of `pbcopy` on macOS and `wl-copy` or `xclip` on Linux. `none` leaves copying to the terminal alone. |
-| `ASTRUM_OPEN_TOOL` | The program a link is opened with, in place of `open` or `xdg-open`. `none` opens nothing. |
+| `ASTRUM_OPEN_TOOL` | The program a link is opened with, in place of `open` or `xdg-open` (and, under WSL, `wslview` or Windows itself). `none` opens nothing. |
+| `ASTRUM_PASTE_TOOL` | The program that prints the clipboard's text, for Paste on a pane's menu: in place of `pbpaste` on macOS, `wl-paste` or `xclip` on Linux, and Windows' own under WSL. `none` takes Paste off the menu. |
 | `ASTRUM_BROWSER_TOOL` | The one browser offered to go through a proxy, in place of those found (Chrome, Chromium, Brave, Edge, Vivaldi). It is given the proxy the way those take it (`--proxy-server=…`). `none` offers none. Set it before the session is started: the session's server and the terminal's own `astrum` both read it. |
 | `ASTRUM_PICTURE_TOOL` | The program that writes the clipboard's picture, as a PNG, to its output, for Paste picture from clipboard: in place of `osascript` on macOS and `wl-paste` or `xclip` on Linux. `none` turns it off. Read by the session's server. |
 | `ASTRUM_CACHE_DIR` | The folder for what can be sent or made again, such as files given to this machine from another, in place of `~/.cache/astrum`. |

@@ -45,8 +45,9 @@ A key in the provider's environment variable does the same as one given
 with `/key`: with `OPENROUTER_API_KEY` set, `openrouter` is ready and
 `/model` lists its models, again with nothing in the config file. The one
 difference is when a session sees it. A stored key is there at once, in
-every session; a variable is read when a session starts, so after setting or
-changing one, run `astrum reload` from a shell that has it (see
+every session; a variable is read when a session starts. One set afterwards
+is taken when you next attach from a shell that has it, if the provider had
+no key; to change one, run `astrum reload` from a shell that has it (see
 [Keys in environment variables](#keys-in-environment-variables)). If both
 are there, the stored key is the one used. `/key` alone shows which each
 provider is using.
@@ -276,7 +277,10 @@ A provider's API key can come from three places, used in this order:
 In the agent panel, `/key anthropic` asks for the key and shows it as dots
 while you type or paste it. <kbd>Enter</kbd> stores it in the system's
 password store: the macOS keychain, or on Linux the desktop keyring, through
-`secret-tool` (from the package `libsecret-tools`). It is used from then on,
+`secret-tool` (from the package `libsecret-tools`). Where there is no keyring
+to keep it in (a machine reached over `ssh`, a server with no desktop, WSL),
+it is kept in `~/.local/share/astrum/keys.json`, a file only you can read,
+and `/key` says that is where it went. It is used from then on,
 in every session, with nothing in your shell setup. A key typed this way is
 kept out of the conversation and out of the prompt's history.
 
@@ -288,8 +292,11 @@ kept out of the conversation and out of the prompt's history.
 ### Keys in environment variables
 
 A session's background server sees the environment as it was when the session
-started. If you set or change a key variable afterwards, tell the running
-session, from the shell that has the new value:
+started. A provider that had no key then is given one as soon as you attach
+from a shell where its variable is set, and the session says so (`anthropic`
+now uses `$ANTHROPIC_API_KEY` from this terminal). A key the session already
+has is never replaced that way. To change one, tell the running session, from
+the shell that has the new value:
 
 ```bash
 astrum reload
@@ -301,8 +308,8 @@ each provider now uses. Add `-s name` for a session other than the default.
 `/reload` in the panel does the same, except for environment variables.
 
 A session run as a login service starts with a bare environment, so keys set
-in your shell's startup files reach it only through `astrum reload`; `/key`
-avoids that altogether.
+in your shell's startup files reach it when you attach from a shell that has
+them, or through `astrum reload`; `/key` avoids that altogether.
 
 ## Anthropic
 

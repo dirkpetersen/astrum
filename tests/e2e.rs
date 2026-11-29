@@ -95,6 +95,8 @@ impl Sandbox {
     fn run_with(&self, args: &[&str], extra: &[(&str, &str)]) -> String {
         let mut cmd = Command::new(BIN);
         cmd.args(args).env_remove("ASTRUM").env_remove("XDG_CONFIG_HOME").env_remove("XDG_DATA_HOME");
+        // (Nor is the developer's key agent a session's here, or their Claude Code looked at.)
+        cmd.env_remove("SSH_AUTH_SOCK").env_remove("CLAUDE_CONFIG_DIR");
         for (k, v) in self.env() {
             cmd.env(k, v);
         }
@@ -129,7 +131,7 @@ impl Sandbox {
             cmd.arg(name);
         }
         // Start from a plain 256-color terminal, whatever runs the tests.
-        for var in ["ASTRUM", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "ZDOTDIR", "PROMPT_COMMAND", "COLORTERM", "TERM_PROGRAM", "LC_TERMINAL", "ASTRUM_IMAGES"] {
+        for var in ["ASTRUM", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "ZDOTDIR", "PROMPT_COMMAND", "COLORTERM", "TERM_PROGRAM", "LC_TERMINAL", "ASTRUM_IMAGES", "SSH_AUTH_SOCK", "CLAUDE_CONFIG_DIR"] {
             cmd.env_remove(var);
         }
         for (k, v) in self.env() {

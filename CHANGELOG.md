@@ -3,7 +3,19 @@
 Notable changes to Astrum, newest first. Each release corresponds to one wave
 in [ROADMAP.md](ROADMAP.md).
 
-## Unreleased
+## 0.14.0 — 2026-11-29
+
+The first release with work from someone other than its author. Two
+features came as pull requests from Dirk Petersen
+([@dirkpetersen](https://github.com/dirkpetersen)): your SSH key agent
+kept working in tabs that outlive the connection they were opened from,
+and Claude Code given its own conversation back after a restart. Six
+smaller things he asked for while using Astrum on Linux and under WSL
+are here as well. Thank you, Dirk.
+
+Nothing in it changes what Astrum does on a machine where it already did
+what you wanted: each of these acts only where something was missing or
+did not work.
 
 ### Your key agent, after you connect again
 
