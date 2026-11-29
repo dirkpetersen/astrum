@@ -518,6 +518,8 @@ struct ClientConn {
     exe: Option<String>,
     /// The session it was sent here from, if it was.
     came_from: Option<String>,
+    /// The SSH key agent socket of its login, if it has one (`keyagent`).
+    agent: Option<String>,
     /// Its view, while that is not the one loaded into the server (see
     /// `Server::load_view`).
     view: Option<View>,
@@ -1255,6 +1257,8 @@ impl Server {
             exe: hello.exe.clone(),
             watch,
             came_from: hello.came_from.clone(),
+            // (A terminal that only watches changes nothing, not the agent either.)
+            agent: hello.agent.clone().filter(|_| !watch),
             view,
             prev: Buffer::empty(Rect::new(0, 0, cols, rows)),
             fresh: true,
@@ -1268,6 +1272,9 @@ impl Server {
         });
         if !attached {
             return;
+        }
+        if hello.agent.is_some() && !watch {
+            self.point_agent();
         }
         // A terminal that only watches changes nothing: it is drawn to.
         if watch {
@@ -1343,8 +1350,30 @@ impl Server {
 
     /// Forget a client. If its view was the one loaded, that view stays
     /// behind for whoever comes next.
+    /// Point the shells' SSH agent link at the agent of the newest terminal
+    /// that has a live one. With none, the link is left as it is: the
+    /// agent it points at can still be there.
+    fn point_agent(&self) {
+        let newest = self.clients.iter().rev().filter_map(|c| c.agent.as_deref());
+        let Some(real) = newest.filter_map(|a| crate::keyagent::live(a.as_ref())).next() else {
+            return;
+        };
+        match crate::keyagent::link(&self.session) {
+            Ok(link) => {
+                if let Err(why) = crate::keyagent::point(&link, &real) {
+                    eprintln!("astrum: could not link the SSH agent at {}: {why}", link.display());
+                }
+            }
+            Err(why) => eprintln!("astrum: no place for the SSH agent link: {why:#}"),
+        }
+    }
+
     fn drop_client(&mut self, id: u64) {
+        let had_agent = self.clients.iter().any(|c| c.id == id && c.agent.is_some());
         self.clients.retain(|c| c.id != id);
+        if had_agent {
+            self.point_agent();
+        }
         self.waiting.retain(|(_, client)| *client != id);
         if self.loaded == Some(id) {
             self.loaded = None;
