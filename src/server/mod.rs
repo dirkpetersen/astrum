@@ -359,6 +359,8 @@ pub enum MenuAction {
     FilesAskAgain,
     FilesStop(u64),
     PastePicture,
+    /// Paste the text on the clipboard of the terminal's machine.
+    Paste,
     /// Open, or copy, the link the menu was opened on.
     OpenLink,
     CopyLink,
@@ -504,6 +506,8 @@ struct ClientConn {
     /// It can be asked to open a link, and to start a browser.
     opens_links: bool,
     browses: bool,
+    /// It can read its machine's clipboard when asked to paste from it.
+    pastes: bool,
     /// How its terminal shows a notification, if it has a way.
     notify: Option<String>,
     /// The editor its shell names, if it does.
@@ -1249,6 +1253,7 @@ impl Server {
             truecolor: self.cfg.truecolor.or(hello.truecolor).unwrap_or(true),
             colors: (hello.fg, hello.bg),
             opens_links: hello.opens_links,
+            pastes: hello.pastes && !watch,
             browses: hello.browses,
             notify: hello.notify.clone().filter(|n| matches!(n.as_str(), "osc9" | "osc99" | "osc777")),
             editor: hello.editor.clone(),
@@ -1275,6 +1280,9 @@ impl Server {
         }
         if hello.agent.is_some() && !watch {
             self.point_agent();
+        }
+        if !watch {
+            self.take_keys(&hello.keys);
         }
         // A terminal that only watches changes nothing: it is drawn to.
         if watch {
@@ -1858,6 +1866,15 @@ impl Server {
     }
 
     /// Move the keyboard to the pane next door. False if there is none.
+    /// Resize the pane the keyboard is in, by a key: what dragging its divider does.
+    fn nudge_divider(&mut self, dir: panes::Dir) {
+        let area = self.panes_area();
+        if self.tab_mut().is_some_and(|tab| tab.panes.nudge(area, dir)) {
+            self.dirty = true;
+            self.schedule_save();
+        }
+    }
+
     fn move_focus(&mut self, dir: panes::Dir) -> bool {
         let area = self.panes_area();
         let Some(tab) = self.tab() else { return false };
@@ -2004,6 +2021,10 @@ impl Server {
         if rows.is_some() {
             items.push(("Copy this command's output".to_string(), MenuAction::CopyOutput(false)));
             items.push(("Copy it with the command".to_string(), MenuAction::CopyOutput(true)));
+        }
+        // (Only where the terminal that asked can read its clipboard.)
+        if self.clients.iter().any(|c| Some(c.id) == self.lead && c.attached && c.pastes) {
+            items.push(("Paste".to_string(), MenuAction::Paste));
         }
         items.extend([("Split right".to_string(), MenuAction::SplitRight), ("Split down".into(), MenuAction::SplitDown)]);
         items.push(("Find…".into(), MenuAction::Do(Action::Find)));
@@ -2169,6 +2190,11 @@ impl Server {
                 if let Some(file) = self.ui.menu_link.take().and_then(|l| l.file) {
                     self.copy_to_clipboard(file.path.display().to_string());
                     self.toast("Copied the path");
+                }
+            }
+            MenuAction::Paste => {
+                if let Some(c) = self.clients.iter().find(|c| Some(c.id) == self.lead && c.attached && c.pastes) {
+                    let _ = c.tx.send(ServerFrame::Msg(ServerMsg::Paste));
                 }
             }
             MenuAction::CopyOutput(with) => {
@@ -2777,6 +2803,10 @@ impl Server {
             Action::FocusDown => {
                 self.move_focus(panes::Dir::Down);
             }
+            Action::ResizeLeft => self.nudge_divider(panes::Dir::Left),
+            Action::ResizeRight => self.nudge_divider(panes::Dir::Right),
+            Action::ResizeUp => self.nudge_divider(panes::Dir::Up),
+            Action::ResizeDown => self.nudge_divider(panes::Dir::Down),
             Action::Zoom => self.toggle_zoom(),
             Action::Close => self.close_pane(),
             Action::MoveTabLeft => self.move_tab(self.active, self.active.saturating_sub(1)),

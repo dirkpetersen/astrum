@@ -891,6 +891,32 @@ impl Server {
         Ok(notes)
     }
 
+    /// A terminal has attached, with the key variables its shell has. A
+    /// provider that has no key at all (the session was started before the
+    /// variable was set) takes its own from there. One that has a key keeps
+    /// it, wherever it came from: `astrum reload` is what changes a key.
+    pub(super) fn take_keys(&mut self, keys: &[(String, String)]) {
+        let mut taken = Vec::new();
+        for (name, p) in self.cfg.providers.iter_mut() {
+            let Some(var) = p.api_key_env.clone() else { continue };
+            if p.resolved_key().is_some() {
+                continue;
+            }
+            if let Some((_, value)) = keys.iter().find(|(known, value)| *known == var && !value.is_empty()) {
+                p.env_key = Some(value.clone());
+                taken.push((name.clone(), var));
+            }
+        }
+        if taken.is_empty() {
+            return;
+        }
+        // What a provider said of its models without a key is not what it says with one.
+        self.windows.retain(|(provider, _), _| !taken.iter().any(|(name, _)| name == provider));
+        let said: Vec<String> = taken.iter().map(|(name, var)| format!("`{name}` now uses ${var} from this terminal")).collect();
+        self.toast(said.join(" · "));
+        self.mark_dirty();
+    }
+
     pub(super) fn reload_providers(&mut self, env: Option<Vec<(String, String)>>) -> String {
         if let Err(problem) = self.reload_config() {
             return format!("Nothing was changed: the config file has a problem. {problem}");

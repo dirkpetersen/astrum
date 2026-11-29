@@ -80,6 +80,15 @@ pub struct Hello {
     /// points its shells' agent link at the newest of these (`keyagent`).
     #[serde(default)]
     pub agent: Option<String>,
+    /// The providers' key variables as the client's own shell has them,
+    /// those that are set there (name, value). A session that has no key
+    /// for a provider takes it from here; one that has, keeps its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<(String, String)>,
+    /// The client can read the text on its machine's clipboard when asked
+    /// to (`ServerMsg::Paste`), and sends it back as a paste.
+    #[serde(default)]
+    pub pastes: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -149,6 +158,9 @@ pub enum ServerMsg {
     Clipboard(String),
     /// Open a link with whatever that machine opens links with.
     OpenUrl(String),
+    /// Read the text on that machine's clipboard and send it as a paste.
+    /// (Only to a client that said it can: `Hello::pastes`.)
+    Paste,
     /// Start a browser that goes through the proxy at port `proxy` of
     /// that machine: the browser called `tool` (`Brave`), which the
     /// client finds itself, with a profile of its own

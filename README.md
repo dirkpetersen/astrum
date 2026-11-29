@@ -140,7 +140,8 @@ astrum
 | Close tab | click its `✕`, or middle-click | `Ctrl+B` then `x`, or `exit` in the shell |
 | Split the pane | right-click it, or `≡ menu` | `Ctrl+B` then `\|` (side by side) or `-` (one above the other) |
 | Move between panes | click the pane | `Ctrl+B` then an arrow key |
-| Resize panes | drag the divider between them | |
+| Resize panes | drag the divider between them | `Ctrl+B` then `Alt` and an arrow key |
+| Paste what was copied | your terminal's own paste; or right-click the pane → Paste, where Astrum can read the clipboard | your terminal's own paste key |
 | Zoom one pane to fill the tab, and back | right-click it | `Ctrl+B` then `z` |
 | Move a pane, or have two change places | right-click it → Move this pane…, then click where it goes | `Ctrl+B` then `M`, then click |
 | Close a pane | right-click it | `Ctrl+B` then `x`, or `exit` in its shell |
@@ -1066,14 +1067,19 @@ order:
 2. The system's password store. In the agent panel, `/key anthropic` asks
    for the key, shows it as dots while you type or paste it, and stores it in
    the macOS keychain (on Linux, the desktop keyring, through `secret-tool`).
-   It is used from then on, in every session, with nothing in your shell
+   Where there is no keyring to store it in (a machine reached over ssh, a
+   server with no desktop, Linux as Windows runs it), it is kept in
+   `~/.local/share/astrum/keys.json`, a file only you can read, and `/key`
+   says so. It is used from then on, in every session, with nothing in your shell
    setup. `/key anthropic remove` forgets it, and `/key` alone shows where
    each provider's key is coming from.
 3. An environment variable such as `ANTHROPIC_API_KEY`.
 
 A session's background server sees the environment as it was when the
-session started. If you set or change a variable afterwards, tell the
-running session, from the shell that has the new value:
+session started. A provider that had no key then is given one as soon as
+you attach from a shell where its variable is set, and the session says
+so. To change a key the session already has, tell the running session,
+from the shell that has the new value:
 
 ```bash
 astrum reload
@@ -1321,8 +1327,19 @@ Themes: `astrum`, `nebula`, `tokyo-night`, `catppuccin`, `catppuccin-latte`,
   kind of picture (see Pictures, above); if you know it has, set
   `ASTRUM_IMAGES` before starting `astrum`.
 - **A new API key is not picked up.** The background server reads the
-  environment when it starts. Run `astrum reload` in the shell that has the
-  new value, or store the key with `/key` instead.
+  environment when it starts. A key it had none of is taken from the next
+  terminal that attaches with the variable set; one it already has is
+  kept. Run `astrum reload` in the shell that has the new value, or store
+  the key with `/key` instead.
+- **Right-click has no Paste.** Astrum offers it only where it can read
+  the clipboard of the machine its terminal runs on (`pbpaste`,
+  `wl-paste`, `xclip`, or Windows' own under WSL). Over ssh the clipboard
+  is on the machine in front of you, out of its reach: use your
+  terminal's paste, which in a terminal that gives the right button to
+  Astrum is usually `Shift`+right-click or `Ctrl+Shift+V`.
+- **`Ctrl+click` on a link opens nothing under WSL.** Astrum hands the
+  link to `xdg-open`, then `wslview`, then Windows itself. If your
+  terminal keeps `Ctrl+click` for itself, right-click the link → Open link.
 - **New features are missing after an upgrade.** A session that was already
   running is still on the old server. `astrum upgrade` moves it onto the
   new one (and offers to install a newer release first, if one is out) with everything in it still running (a session older than 0.8.0

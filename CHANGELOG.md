@@ -57,6 +57,37 @@ Contributed by Dirk Petersen ([@dirkpetersen](https://github.com/dirkpetersen)),
 Contributed by Dirk Petersen ([@dirkpetersen](https://github.com/dirkpetersen)),
 [#24](https://github.com/robert-mcdermott/astrum/pull/24).
 
+### Smaller things
+
+Asked for by Dirk Petersen ([@dirkpetersen](https://github.com/dirkpetersen)).
+
+- **A key where there is no keyring.** `/key` failed on a machine with no
+  keyring running (over ssh, on a server with no desktop, under WSL) with
+  `secret-tool: The name is not activatable`. The key is now kept there
+  in `~/.local/share/astrum/keys.json`, a file only you can read, and
+  `/key` says that is where it went. A Mac's keychain and a keyring that
+  is running are used as before; a keyring that is there and says no is
+  still an error, not a reason to write the key to a file.
+- **A key variable set after the session started.** A provider that had
+  no key is given one when a terminal attaches from a shell that has its
+  variable, and the session says so. A key the session already has is
+  never replaced this way: that is still `astrum reload`.
+- **`~` in a shell reached from a pane.** After `ssh` (or `sudo`, or into
+  a container) with Astrum carried in, the status bar showed the folder
+  there in full. It is now shown from `~`, as a folder here always was.
+- **Links under WSL.** `Ctrl+click` and Open link did nothing where there
+  is no `xdg-open`. On the Linux that Windows runs, and only there, the
+  link is then given to `wslview`, or to Windows itself.
+- **Resize a pane by key.** `Ctrl+B` then `Alt` and an arrow moves the
+  divider at the pane's edge, as dragging it does. The four actions
+  (`resize_left` and the others) can be given keys of their own in
+  `[keys]`; `Alt` with an arrow by itself stays the shell's.
+- **Paste on a pane's menu.** Right-click a pane → Paste pastes the text
+  on the clipboard, where Astrum can read it: on a Mac, on a Linux
+  desktop, under WSL. Over ssh it cannot (the clipboard is on the machine
+  in front of you), and the menu does not offer it there.
+  `ASTRUM_PASTE_TOOL` names another program to read it with, or `none`.
+
 ## 0.13.0 — 2026-11-18
 
 Three more ways a [tab on another machine](https://robert-mcdermott.github.io/astrum/docs/other-machines.html)

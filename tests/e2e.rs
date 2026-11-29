@@ -592,6 +592,71 @@ fn panes_split_take_focus_zoom_resize_and_close() {
 }
 
 #[test]
+fn a_pane_is_resized_by_key_as_by_dragging_its_divider() {
+    let sb = Sandbox::new();
+    // (One of them given a key of its own as well, which needs no prefix.)
+    sb.write_config("[keys]\nresize_right = [\"prefix alt+right\", \"alt+l\"]\n");
+    let c = sb.attach("main", 100, 24);
+    c.wait_for("ready$");
+    let divider = |c: &Client| c.lines()[10].chars().position(|ch| ch == '│');
+    c.send(CTRL_B);
+    c.send(b"|");
+    c.wait_until("two panes side by side", |c| divider(c).is_some());
+    let at = divider(&c).unwrap();
+    // The keyboard is in the pane on the right: the divider on its left is the one to move.
+    c.send(CTRL_B);
+    c.send(b"\x1b[1;3D");
+    c.wait_until("the divider four columns to the left", |c| divider(c) == Some(at - 4));
+    c.send(CTRL_B);
+    c.send(b"\x1b[1;3C");
+    c.wait_until("the divider back", |c| divider(c) == Some(at));
+    c.send(b"\x1bl");
+    c.wait_until("the divider four columns to the right, by the key of its own", |c| divider(c) == Some(at + 4));
+    // Up and down have nothing to move here, and move nothing.
+    c.send(CTRL_B);
+    c.send(b"\x1b[1;3A");
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(divider(&c), Some(at + 4));
+    // Without the prefix, the key is the program's in the pane, as it always was.
+    c.send(b"\x1b[1;3D");
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(divider(&c), Some(at + 4));
+}
+
+#[test]
+fn a_panes_menu_pastes_from_the_clipboard_where_the_terminal_can_read_it() {
+    let sb = Sandbox::new();
+    // A stand-in for the program that prints the clipboard.
+    let tool = sb.root.join("clipboard.sh");
+    std::fs::write(&tool, "#!/bin/sh\nprintf 'echo pasted-$((2+3))'\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let item = |c: &Client| c.lines().iter().enumerate().find_map(|(row, l)| l.find("Paste").filter(|at| !l[*at..].starts_with("Paste picture")).map(|at| (l[..at].chars().count(), row)));
+
+    let mut c = sb.attach_env("main", 100, 24, &[("ASTRUM_PASTE_TOOL", &tool.to_string_lossy())]);
+    c.wait_for("ready$");
+    c.right_click(30, 10);
+    c.wait_for("Split right");
+    let (col, row) = item(&c).expect("Paste on the menu");
+    c.click(col + 1, row);
+    // It arrives as a paste does: at the prompt, for the user to send off.
+    c.wait_until("the text at the prompt", |c| c.lines().iter().any(|l| l.ends_with("echo pasted-$((2+3))")));
+    assert!(!c.lines().iter().any(|l| l == "pasted-5"), "{}", c.text());
+    c.send(b"\r");
+    c.wait_until("it to have run", |c| c.lines().iter().any(|l| l == "pasted-5"));
+    c.send(CTRL_B);
+    c.send(b"d");
+    c.wait_exit();
+
+    // A terminal that cannot read its clipboard is not offered what would do nothing.
+    let c = sb.attach("main", 100, 24);
+    c.wait_for("pasted-5");
+    c.right_click(30, 10);
+    c.wait_for("Split right");
+    assert!(item(&c).is_none() && c.text().contains("Paste picture from clipboard"), "{}", c.text());
+}
+
+#[test]
 fn tabs_move_by_drag_and_key_and_right_click_opens_a_menu() {
     let sb = Sandbox::new();
     let c = sb.attach("main", 100, 24);
@@ -4151,6 +4216,39 @@ fn a_pager_the_agent_walks_into_is_closed_for_it() {
     c.send(CTRL_SPACE);
     c.send(b"echo back-$((5+5))\r");
     c.wait_for("back-10");
+}
+
+#[test]
+fn a_key_variable_set_after_the_session_started_is_taken_from_the_terminal_that_attaches() {
+    let sb = Sandbox::new();
+    sb.write_config("[providers.work]\nkind = \"openai\"\nbase_url = \"https://llm.invalid/v1\"\napi_key_env = \"WORK_LLM_KEY\"\n");
+    // Started from a shell that does not have the variable.
+    let mut c = sb.attach("main", 110, 30);
+    c.wait_for("ready$");
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    c.send(b"/key\r");
+    c.wait_for("work · no key ($WORK_LLM_KEY is unset)");
+    c.send(CTRL_B);
+    c.send(b"d");
+    c.wait_exit();
+
+    // Attached again from one that has it: the session has the key from now on, and says so.
+    let mut c = sb.attach_env("main", 110, 30, &[("WORK_LLM_KEY", "k-from-the-shell")]);
+    c.wait_for("`work` now uses $WORK_LLM_KEY from this terminal");
+    c.send(b"/key\r");
+    c.wait_for("work · key from $WORK_LLM_KEY");
+    assert!(!c.raw().contains("k-from-the-shell"), "the key was shown");
+    c.wait_until("what was said to have gone", |c| !c.text().contains("now uses"));
+    c.send(CTRL_B);
+    c.send(b"d");
+    c.wait_exit();
+
+    // A key the session has is not replaced by what another terminal holds.
+    let c = sb.attach_env("main", 110, 30, &[("WORK_LLM_KEY", "another-key")]);
+    c.wait_for("work · key from $WORK_LLM_KEY");
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(!c.text().contains("now uses"), "{}", c.text());
 }
 
 #[test]

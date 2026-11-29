@@ -10,6 +10,9 @@ use ratatui::layout::Rect;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+/// How far a key moves a divider: columns, rows.
+const NUDGE: (u16, u16) = (4, 2);
+
 /// A divider between two halves of a split, as drawn.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Divider {
@@ -629,6 +632,42 @@ impl Panes {
 
     pub fn drag_divider(&mut self, area: Rect, split: usize, col: u16, row: u16) {
         self.layout.drag(area, split, col, row, &mut 0);
+    }
+
+    /// Move a divider at the edge of the focused pane a step, as if it
+    /// were dragged: the one on its right (or below it), or else the one
+    /// on its left (or above it). False if there is none, or no room.
+    pub fn nudge(&mut self, area: Rect, dir: Dir) -> bool {
+        if self.zoomed {
+            return false;
+        }
+        let (placed, dividers) = self.place(area);
+        let focus = self.tiled_focus();
+        let Some(&(_, at)) = placed.iter().find(|(id, _)| *id == focus) else { return false };
+        let sideways = matches!(dir, Dir::Left | Dir::Right);
+        let overlap = |a0: u16, a1: u16, b0: u16, b1: u16| a0 < b1 && b0 < a1;
+        // (After the pane first, then before it.)
+        let edge = |after: bool| {
+            dividers.iter().find(|d| {
+                d.vertical == sideways
+                    && match (sideways, after) {
+                        (true, true) => d.rect.x == at.x + at.width && overlap(d.rect.y, d.rect.y + d.rect.height, at.y, at.y + at.height),
+                        (true, false) => d.rect.x + 1 == at.x && overlap(d.rect.y, d.rect.y + d.rect.height, at.y, at.y + at.height),
+                        (false, true) => d.rect.y == at.y + at.height && overlap(d.rect.x, d.rect.x + d.rect.width, at.x, at.x + at.width),
+                        (false, false) => d.rect.y + 1 == at.y && overlap(d.rect.x, d.rect.x + d.rect.width, at.x, at.x + at.width),
+                    }
+            })
+        };
+        let Some(divider) = edge(true).or_else(|| edge(false)) else { return false };
+        let (col, row) = match dir {
+            Dir::Left => (divider.rect.x.saturating_sub(NUDGE.0), divider.rect.y),
+            Dir::Right => (divider.rect.x + NUDGE.0, divider.rect.y),
+            Dir::Up => (divider.rect.x, divider.rect.y.saturating_sub(NUDGE.1)),
+            Dir::Down => (divider.rect.x, divider.rect.y + NUDGE.1),
+        };
+        let before = self.layout.clone();
+        self.layout.drag(area, divider.split, col, row, &mut 0);
+        self.layout != before
     }
 }
 
