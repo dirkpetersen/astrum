@@ -8465,7 +8465,9 @@ fn a_file_on_its_way_is_shown_and_can_be_stopped() {
     std::fs::write(&other, &bytes[..2_000_000]).unwrap();
     paste(&c, &other.to_string_lossy());
     c.wait_until("it to be shown on its way", |c| c.lines()[29].contains("↑ "));
-    interrupt(&c);
+    // (Nothing is on the line yet: the path is typed when the file has
+    // arrived. So there is no line to give up first, and a Ctrl+C here
+    // would be answered at any moment, the first letter of `exit` with it.)
     c.send(b"exit\r");
     c.wait_until("the tab to be gone", |c| !c.lines()[0].contains("farbox"));
     c.wait_until("the status bar to have nothing of it", |c| !c.lines()[29].contains('↑'));
