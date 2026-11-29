@@ -525,6 +525,10 @@ Things to know:
   terminal that attached last, so after you connect again with `ssh -A`,
   tabs that were already open have your key again. When that terminal
   leaves, it is pointed at another one still attached that has an agent.
+- A session started where there is no key agent at all (`SSH_AUTH_SOCK`
+  not set, as for a server started as a login service) gives its shells
+  none either, as before. A terminal that attaches later with an agent
+  does not change that; start the session from a login that has one.
 - Shells there belong to no one connection, so they have no agent
   forwarding and no X forwarding.
 - After a short absence the pane simply continues: the last 4 MB each

@@ -1483,6 +1483,74 @@ fn a_terminal_that_only_watches_sees_everything_and_changes_nothing() {
     c.wait_until("the session carries on", |c| c.lines().iter().any(|l| l == "still-here"));
 }
 
+#[test]
+fn the_shells_key_agent_is_that_of_the_terminal_attached_last() {
+    let sb = Sandbox::new();
+    std::fs::create_dir_all(&sb.runtime).unwrap();
+    // Three logins' key agents: a socket each, as `ssh -A` leaves one.
+    let agent = |name: &str| {
+        let path = sb.runtime.join(name);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        (listener, path.canonicalize().unwrap(), path.to_string_lossy().into_owned())
+    };
+    let (first_agent, first, first_env) = agent("first.sock");
+    let (_second_agent, second, second_env) = agent("second.sock");
+    let (_third_agent, _, third_env) = agent("third.sock");
+    let link = sb.runtime.join("main.agent");
+    let points_at = || std::fs::read_link(&link).ok();
+
+    // The shells are given the session's own path, which leads to the
+    // agent of the login that started it.
+    let c = sb.attach_env("main", 100, 24, &[("SSH_AUTH_SOCK", &first_env)]);
+    c.wait_for("ready$");
+    c.send(b"echo agent=$SSH_AUTH_SOCK\r");
+    c.wait_for(&format!("agent={}", link.display()));
+    assert_eq!(points_at(), Some(first.clone()));
+
+    // Another login attaches: its agent is the one now.
+    let mut d = sb.attach_env("main", 100, 24, &[("SSH_AUTH_SOCK", &second_env)]);
+    d.wait_for("ready$");
+    c.wait_until("the link at the second login's agent", |_| points_at() == Some(second.clone()));
+
+    // One that only watches changes nothing, and neither does one without an agent.
+    let w = sb.attach_env("main", 100, 24, &[("TEST_WATCH", "1"), ("SSH_AUTH_SOCK", &third_env)]);
+    w.wait_for("watching · read only");
+    let gone = sb.runtime.join("no-such.sock").to_string_lossy().into_owned();
+    let n = sb.attach_env("main", 100, 24, &[("SSH_AUTH_SOCK", &gone)]);
+    n.wait_for("ready$");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(points_at(), Some(second.clone()));
+
+    // The second login goes away: back to the first, which is still there.
+    let pid = d.child.process_id().expect("client pid") as libc::pid_t;
+    unsafe { libc::kill(pid, libc::SIGHUP) };
+    d.wait_exit();
+    c.wait_until("the link back at the first login's agent", |_| points_at() == Some(first.clone()));
+
+    // A new tab has the same path as the old one: nothing to start over.
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+    c.send(b"echo again=$SSH_AUTH_SOCK\r");
+    c.wait_for(&format!("again={}", link.display()));
+
+    // With no agent left to point at, the link is left as it is.
+    drop(first_agent);
+    std::fs::remove_file(&first).unwrap();
+    let pid = n.child.process_id().expect("client pid") as libc::pid_t;
+    unsafe { libc::kill(pid, libc::SIGHUP) };
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(points_at(), Some(first));
+
+    // A session started where there is no agent at all gives its shells
+    // none: what a startup file does on finding none is not got in the way of.
+    let bare = sb.attach_env("bare", 100, 24, &[("SSH_AUTH_SOCK", "")]);
+    bare.wait_for("ready$");
+    bare.send(b"echo agent=[$SSH_AUTH_SOCK]\r");
+    bare.wait_for("agent=[]");
+}
+
 /// Run an astrum subcommand in the sandbox: what it printed, and its exit code.
 fn run_code(sb: &Sandbox, args: &[&str]) -> (String, i32) {
     let mut cmd = Command::new(BIN);

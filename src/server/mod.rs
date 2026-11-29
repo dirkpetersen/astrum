@@ -1348,8 +1348,6 @@ impl Server {
         }
     }
 
-    /// Forget a client. If its view was the one loaded, that view stays
-    /// behind for whoever comes next.
     /// Point the shells' SSH agent link at the agent of the newest terminal
     /// that has a live one. With none, the link is left as it is: the
     /// agent it points at can still be there.
@@ -1368,6 +1366,8 @@ impl Server {
         }
     }
 
+    /// Forget a client. If its view was the one loaded, that view stays
+    /// behind for whoever comes next.
     fn drop_client(&mut self, id: u64) {
         let had_agent = self.clients.iter().any(|c| c.id == id && c.agent.is_some());
         self.clients.retain(|c| c.id != id);

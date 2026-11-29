@@ -46,10 +46,18 @@ pub fn point(link: &Path, target: &Path) -> std::io::Result<()> {
 }
 
 /// For a session's server, before anything is started from it: point the
-/// link at the agent this server was given, if it was given one, and give
-/// the link to everything the server starts (shells, `ssh` to other
-/// machines, the agent's commands).
+/// link at the agent this server was given, and give the link to
+/// everything the server starts (shells, `ssh` to other machines, the
+/// agent's commands).
+///
+/// A server that was given no agent variable at all gives none either: a
+/// shell's startup file that starts an agent of its own when it finds
+/// none must still find none. One whose agent has gone away since is
+/// given the link all the same, which is no worse and can come to life.
 pub fn adopt(session: &str) {
+    if std::env::var_os("SSH_AUTH_SOCK").is_none_or(|given| given.is_empty()) {
+        return;
+    }
     let Ok(link) = link(session) else { return };
     if let Some(real) = own()
         && let Err(why) = point(&link, &real)

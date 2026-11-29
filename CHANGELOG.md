@@ -24,6 +24,12 @@ in [ROADMAP.md](ROADMAP.md).
   open new tabs.
 - An older client attached to a new server works as before; it only does
   not move the agent.
+- A session started where there is no agent at all (`SSH_AUTH_SOCK` not
+  set) is as it was: its shells are given none, so a startup file that
+  starts `ssh-agent` on finding none still does.
+
+Contributed by Dirk Petersen ([@dirkpetersen](https://github.com/dirkpetersen)),
+[#23](https://github.com/robert-mcdermott/astrum/pull/23).
 
 ## 0.13.0 — 2026-11-18
 
