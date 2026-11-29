@@ -1263,7 +1263,8 @@ sleep 300
     // Started again: each is offered its own conversation, and nothing runs by itself.
     let mut c = sb.attach_env("main", 140, 24, &env);
     c.wait_for("Restored 2 tabs");
-    tab(&c, 2);
+    // (The second tab is in front, as it was. It is not clicked: its place
+    // on the bar moves while the tabs before it are still being named.)
     c.wait_for("was running: claude --resume conv-idle");
     tab(&c, 1);
     c.wait_for("was running: claude --model opus --resume conv-busy");
