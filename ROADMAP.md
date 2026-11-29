@@ -2950,7 +2950,7 @@ Known before it starts:
   `ProxyJump` in the user's `ssh` config. To be said in the
   documentation, whatever else is done
 
-## Wave 14 → v0.14.0: the first contributions from outside
+## Wave 14 → v0.14.0: the first contributions from outside — released
 
 Not planned: it came. On 2026-11-28 Dirk Petersen
 ([@dirkpetersen](https://github.com/dirkpetersen)), who runs Astrum on
@@ -3037,7 +3037,7 @@ All from Dirk Petersen's list.
       provider of kind `anthropic` with its own address and key
       variable, which may be all it takes
 
-### Slice 4: release prep, then the PR
+### Slice 4: release prep, then the PR — done
 
 - [x] Two of the suite's tests made steady: both had failed, once each,
       on the slowest runner (a click on a tab while the tab bar was
@@ -3048,7 +3048,15 @@ All from Dirk Petersen's list.
 - [x] The documentation, in the README and on the website, gone over
       for all of it
 - [x] Every picture taken again, and the website built for 0.14.0
-- [ ] Released
+- [x] Released on 2026-11-29: the pull request merged with a merge
+      commit after CI passed, so both of Dirk Petersen's commits are on
+      `main` under his name; the tag `v0.14.0`; the release published as
+      the latest, its notes naming him. The download for a Mac gives
+      0.14.0, checksum verified. The website for 0.14.0 is pushed
+- Not tried before it went out, and to be heard about from those who
+  use it there: links and Paste under a real WSL, `/key` on a real
+  Linux with no keyring, and the resume against the real Claude Code.
+  Each was tested with a stand-in
 
 ## Future
 
