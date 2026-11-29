@@ -31,6 +31,25 @@ in [ROADMAP.md](ROADMAP.md).
 Contributed by Dirk Petersen ([@dirkpetersen](https://github.com/dirkpetersen)),
 [#23](https://github.com/robert-mcdermott/astrum/pull/23).
 
+### Claude Code, after a restart
+
+- A pane where Claude Code was running, when the machine was restarted,
+  Astrum crashed or the session was killed, gets its conversation back
+  by itself. Astrum types `claude --resume <id>` at the fresh prompt,
+  with the options it was started with. A conversation that was at work
+  is also told "The system was interrupted. Please continue with the
+  previous work."; one that was waiting for you waits again.
+- Each pane gets its own conversation, also with several in the same
+  directory. Astrum finds it in the file Claude Code keeps for each
+  instance that runs (`~/.claude/sessions/<pid>.json`). Where that file
+  says nothing, and only one pane in that directory was running Claude
+  Code, `claude --continue` is used.
+- Anything typed in the pane first stops it. `resume_claude = "ask"`
+  offers the command with **run again** instead; `"off"` offers what was
+  typed, as before. It needs `restore = "all"`, the default.
+- Options with a secret in them are not kept; Claude Code is then
+  resumed without its options.
+
 ## 0.13.0 — 2026-11-18
 
 Three more ways a [tab on another machine](https://robert-mcdermott.github.io/astrum/docs/other-machines.html)

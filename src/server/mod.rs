@@ -1756,6 +1756,8 @@ impl Server {
             return;
         };
         pane.was_running = None;
+        // (Nor typed again, if it was still waiting to be.)
+        pane.to_type = None;
         tab.focus = Focus::Shell;
         pane.scroll_to_bottom();
         pane.write(format!("{cmd}\r").into_bytes());
