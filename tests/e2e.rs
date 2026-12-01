@@ -3949,6 +3949,38 @@ fn a_failed_command_offers_explain_and_fix() {
     assert!(sent[2].contains("Work out why, fix the cause") && sent[2].contains("$ cat /no-such-file-yyy"), "{}", sent[2]);
 }
 
+/// bash 5.1 and later take the prompt command as an array as well as a
+/// string, and some systems' own profiles make it one. What such a profile
+/// runs at each prompt is not a command typed there. (An older bash runs
+/// the array's first place alone, and is no different for it.)
+#[test]
+fn what_a_profile_adds_to_an_array_of_prompt_commands_is_not_a_command_typed() {
+    let sb = Sandbox::new();
+    // As such a profile leaves it: the first place empty, for whoever
+    // assigns a string, and its own in the one after.
+    let profile = "PS1='ready$ '\n_others() { builtin printf '\\e]1;others\\a'; }\nPROMPT_COMMAND+=('')\nPROMPT_COMMAND+=(_others)\n";
+    std::fs::write(sb.root.join("home/.bash_profile"), profile).unwrap();
+    let c = sb.attach("main", 110, 30);
+    c.wait_for("ready$");
+    // Nothing runs at a prompt: there is nothing to watch.
+    std::thread::sleep(Duration::from_millis(600));
+    assert!(c.lines()[29].contains("SHELL") && !c.lines()[29].contains("watch"), "{:?}", c.lines()[29]);
+
+    // A command typed is known to run, and to have ended.
+    c.send(b"echo started-$((1+1)); sleep 30\r");
+    c.wait_for("started-2");
+    c.wait_until("the offer to watch", |c| c.lines()[29].contains("watch"));
+    c.send(b"\x03");
+    c.wait_until("the offer gone with the command", |c| !c.lines()[29].contains("watch"));
+
+    // How it ended is known too, and Enter on an empty line is still nothing.
+    c.send(b"ls /no-such-place-zzz\r");
+    c.wait_until("the failure in the status bar", |c| c.lines()[29].contains("✗ exit"));
+    c.send(b"\r\r");
+    std::thread::sleep(Duration::from_millis(600));
+    assert!(!c.lines()[29].contains("watch"), "{:?}", c.lines()[29]);
+}
+
 #[test]
 fn the_agent_can_watch_a_command_the_user_started() {
     let (sb, bodies) = agent_sandbox("safe");
