@@ -121,7 +121,11 @@ pub fn script(kind: Kind, secret: &str) -> String {
             "_astrum_e(){ printf '\\033]7;file://%s%s\\a\\033]133;A;k=%s\\a' \"$HOSTNAME\" \"${PWD//%/%25}\" \"$_astrum_k\";_astrum_p=1;};",
             "_astrum_d(){ [ -n \"$COMP_LINE\" ]&&return;[ \"$BASH_COMMAND\" = _astrum_s ]&&{ _astrum_p=;return;};[ -z \"$_astrum_p\" ]&&return;_astrum_p=;_astrum_x=1;",
             "printf '\\033]133;C;k=%s;cmd=%s\\a' \"$_astrum_k\" \"$(HISTTIMEFORMAT= builtin history 1|sed 's/^ *[0-9]* *//')\";};",
-            "trap _astrum_d DEBUG;PROMPT_COMMAND=\"_astrum_s${PROMPT_COMMAND:+;$PROMPT_COMMAND};_astrum_e\";",
+            // (Where the prompt command is an array, bash 5.1 and later,
+            // these two go around all of it, the last as a place of its
+            // own after the others: see `shell/astrum.bash`.)
+            "trap _astrum_d DEBUG;PROMPT_COMMAND=\"_astrum_s${PROMPT_COMMAND:+;$PROMPT_COMMAND}\";",
+            "((BASH_VERSINFO[0]*100+BASH_VERSINFO[1]>500))&&[[ $(declare -p PROMPT_COMMAND) = declare\\ -a* ]]&&PROMPT_COMMAND+=(_astrum_e)||PROMPT_COMMAND+=\";_astrum_e\";",
             "printf '\\033]133;S;k=%s;ok;%s|%s|%s|%s\\a' \"$_astrum_k\" \"${USER:-$(id -un)}\" \"${HOSTNAME:-$(hostname)}\" \"$(uname -s)\" \"$HOME\"",
         ),
         Kind::Zsh => concat!(

@@ -412,6 +412,15 @@ how it ended. zsh, bash and fish have it, loaded by Astrum without changing
 your files. A shell of another kind, or one started inside another
 (`sudo -s`), has none.
 
+### `watch` is offered at a prompt where nothing runs
+
+This was bash on a Linux whose own profile keeps `PROMPT_COMMAND` as an
+array, as a newer systemd's does. Before 0.14.1 Astrum took what such a
+profile runs at each prompt for a command you typed, so `explain` and `fix`
+never appeared either, and the agent ran its commands in a shell of its
+own. Upgrade with `astrum upgrade`, then open a new tab: a shell already
+open keeps what it loaded.
+
 ### "Nothing there answered" after taking the agent in
 
 The shell you reached did not answer the line Astrum typed: it is not at a

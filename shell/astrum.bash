@@ -65,4 +65,13 @@ _astrum_preexec() {
 }
 
 trap '_astrum_preexec' DEBUG
-PROMPT_COMMAND="_astrum_pc_start${PROMPT_COMMAND:+; $PROMPT_COMMAND}; _astrum_pc_end"
+# bash 5.1 and later also take the prompt command as an array and run each
+# element in turn, and some systems' own profiles make it one. Astrum's two
+# go around all of it: as a string they would replace the first element
+# only, and whatever the others run after `_astrum_pc_end` would be taken
+# for a command typed at the prompt.
+if (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] > 500 )) && [[ "$(builtin declare -p PROMPT_COMMAND 2>/dev/null)" == 'declare -a'* ]]; then
+  PROMPT_COMMAND=(_astrum_pc_start "${PROMPT_COMMAND[@]}" _astrum_pc_end)
+else
+  PROMPT_COMMAND="_astrum_pc_start${PROMPT_COMMAND:+; $PROMPT_COMMAND}; _astrum_pc_end"
+fi

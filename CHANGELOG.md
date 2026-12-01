@@ -3,6 +3,34 @@
 Notable changes to Astrum, newest first. Each release corresponds to one wave
 in [ROADMAP.md](ROADMAP.md).
 
+## 0.14.1 — 2026-11-30
+
+### bash on a Linux with a newer systemd
+
+One fix, for bash. zsh and fish were not affected, nor was bash on a
+Mac.
+
+- A newer systemd (259 on the machine this was found on) installs
+  `/etc/profile.d/80-systemd-osc-context.sh`, which keeps bash's
+  `PROMPT_COMMAND` as an array and adds an entry of its own to it. Astrum
+  set its own as a string, which replaces the first entry only. What
+  systemd added then ran after Astrum had marked the prompt as ready, and
+  Astrum took it for a command you typed.
+- So at every prompt Astrum believed a command was running:
+  - the status bar offered `watch` with nothing to watch;
+  - `explain` and `fix` never appeared after a command failed;
+  - the tab did not show the name of the program running in it;
+  - the agent ran its commands in a shell of its own instead of typing
+    them into yours.
+- Now, where the prompt command is an array (bash 5.1 and later), Astrum's
+  two entries go around the whole of it. Anything else that makes it an
+  array, your own `~/.bashrc` included, is covered the same way. Where it
+  is a string, or not set, nothing changes.
+- The same is fixed for a bash you reach through `ssh` and take the agent
+  into.
+- A shell already open keeps what it loaded: open a new tab, or start the
+  session again, after upgrading.
+
 ## 0.14.0 — 2026-11-29
 
 The first release with work from someone other than its author. Two
