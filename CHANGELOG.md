@@ -3,18 +3,29 @@
 Notable changes to Astrum, newest first. Each release corresponds to one wave
 in [ROADMAP.md](ROADMAP.md).
 
-## Unreleased
+## 0.14.2 — 2026-12-01
 
 ### A tab named after its folder
 
-- `tab_title = "folder"` in the config file names a tab after the folder
-  its shell is in, also while a program runs there. Six tabs that each
-  run `claude` then say which project each is in, not `claude` six
-  times. `tab_title = "program"`, the default, is as before: the
-  program, and the folder when nothing runs.
+Contributed by Dirk Petersen ([@dirkpetersen](https://github.com/dirkpetersen)),
+[#27](https://github.com/robert-mcdermott/astrum/pull/27).
+
+- A tab names itself after the program running in it, and after its
+  folder when nothing runs. Six tabs that each run `claude` then say
+  `claude` six times, and nothing says which project each is in.
+- Now tabs can be named after the folder their shell is in, also while a
+  program runs there. It is a choice: until you make it, tabs are named
+  as before.
+- With the mouse: `≡ menu` → Settings → **Tabs are named after**. A click
+  changes it between "the program running in them" and "their folder",
+  for every tab at once, and it is remembered.
+- In the config file: `tab_title = "folder"`. `tab_title = "program"`
+  is the default.
+- A name you gave a tab yourself (right-click → Rename) stays what it
+  is either way.
 - Before 0.14.1, bash on a Linux with a newer systemd always showed the
-  folder, because the program was not known (see 0.14.1). This setting
-  keeps that look on purpose.
+  folder, because the program was not known (see 0.14.1). This keeps
+  that look, on purpose, for those who liked it.
 
 ## 0.14.1 — 2026-11-30
 

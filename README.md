@@ -146,6 +146,7 @@ astrum
 | Move a pane, or have two change places | right-click it → Move this pane…, then click where it goes | `Ctrl+B` then `M`, then click |
 | Close a pane | right-click it | `Ctrl+B` then `x`, or `exit` in its shell |
 | Rename tab | right-click it | `Ctrl+B` then `,` |
+| Name tabs after their folder, whatever runs in them | `≡ menu` → Settings → Tabs are named after | `tab_title = "folder"` in the config file |
 | Move a tab | drag it along the tab bar | `Ctrl+B` then `<` / `>` |
 | Menu for a tab or pane | right-click it | |
 | Menu of everything else | click `≡ menu` in the status bar | `Ctrl+B`, then click or type an entry |
