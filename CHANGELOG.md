@@ -3,6 +3,19 @@
 Notable changes to Astrum, newest first. Each release corresponds to one wave
 in [ROADMAP.md](ROADMAP.md).
 
+## Unreleased
+
+### A tab named after its folder
+
+- `tab_title = "folder"` in the config file names a tab after the folder
+  its shell is in, also while a program runs there. Six tabs that each
+  run `claude` then say which project each is in, not `claude` six
+  times. `tab_title = "program"`, the default, is as before: the
+  program, and the folder when nothing runs.
+- Before 0.14.1, bash on a Linux with a newer systemd always showed the
+  folder, because the program was not known (see 0.14.1). This setting
+  keeps that look on purpose.
+
 ## 0.14.1 — 2026-11-30
 
 ### bash on a Linux with a newer systemd

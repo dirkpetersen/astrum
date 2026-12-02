@@ -286,7 +286,7 @@ impl Server {
         let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
         let t = &self.tabs[idx];
         let mut part = part_of(t.panes.layout(), &t.panes, &home);
-        part.name = Some(crate::ui::tab_title(t));
+        part.name = Some(crate::ui::tab_title(t, self.cfg.tab_title));
         // One of that name is added to; but one that cannot be read is
         // left as it is, with all that is in it.
         let file = dir().join(format!("{name}.toml"));

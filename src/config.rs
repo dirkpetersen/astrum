@@ -75,6 +75,17 @@ pub enum ResumeClaude {
     Off,
 }
 
+/// What a tab is named after, when it has no name of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum TabTitle {
+    /// The program running in it; the folder when nothing runs.
+    #[default]
+    Program,
+    /// The folder its shell is in, whatever runs there.
+    Folder,
+}
+
 /// From this many columns, `Dock::Auto` puts the panel beside the shell.
 pub const WIDE_TERMINAL: u16 = 140;
 
@@ -313,6 +324,8 @@ pub struct Config {
     pub resume_claude: ResumeClaude,
     pub shell: Option<String>,
     pub status_bar: bool,
+    /// What a tab without a name of its own is named after.
+    pub tab_title: TabTitle,
     pub copy_on_select: bool,
     /// In a git repository, the status bar shows the branch beside the
     /// folder, and what has changed.
@@ -359,6 +372,7 @@ impl Default for Config {
             resume_claude: ResumeClaude::Ask,
             shell: None,
             status_bar: true,
+            tab_title: TabTitle::Program,
             copy_on_select: true,
             git_status: true,
             done_after_secs: 10,
@@ -746,6 +760,7 @@ resume_claude = "ask"    # with restore = "all", after a restart, where Claude C
                           # auto: type that by itself, and tell one that was at work to go on |
                           # off: offer what was typed, like any program
 status_bar = true         # the bar along the bottom: the menu, what the agent is doing, hints
+tab_title = "program"     # what a tab is named after: program: what runs in it, else its folder | folder: always its folder
 copy_on_select = true     # text selected with the mouse is copied when the button is let go
 git_status = true         # in a git repository, the status bar shows the branch beside the folder, and what has changed
 done_after_secs = 10      # a command running this long in a pane you can't see is marked at work, and says when it ends; 0: never
@@ -899,7 +914,7 @@ mod tests {
         // Everything set at the top of the file comes before its first
         // table: a line uncommented below one would become part of it.
         let first_table = SAMPLE.lines().position(|l| l.trim_start_matches("# ").starts_with('[')).unwrap();
-        let top_level = ["prefix", "agent_key", "scrollback", "restore", "resume_claude", "shell", "status_bar", "images", "truecolor", "theme "];
+        let top_level = ["prefix", "agent_key", "scrollback", "restore", "resume_claude", "shell", "status_bar", "tab_title", "images", "truecolor", "theme "];
         for (at, line) in SAMPLE.lines().enumerate().filter(|(_, l)| top_level.iter().any(|key| l.trim_start_matches("# ").starts_with(key))) {
             assert!(at < first_table, "`{line}` comes after a table in the sample config");
         }
