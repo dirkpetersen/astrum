@@ -1325,7 +1325,7 @@ impl Server {
                 let info = SessionInfo {
                     session: self.session.clone(),
                     pid: std::process::id(),
-                    tabs: self.tabs.iter().map(ui::tab_title).collect(),
+                    tabs: self.tabs.iter().map(|t| ui::tab_title(t, self.cfg.tab_title)).collect(),
                     clients: self.clients.iter().filter(|c| c.attached).count(),
                     started_unix: self.started.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
                     version: env!("CARGO_PKG_VERSION").into(),

@@ -2384,6 +2384,22 @@ fn the_status_bar_shows_the_git_branch_beside_the_folder_and_what_has_changed() 
 }
 
 #[test]
+fn a_tab_is_named_after_its_program_or_its_folder_as_set() {
+    let sb = Sandbox::new();
+    std::fs::create_dir_all(sb.root.join("home").join("proj")).unwrap();
+    let c = sb.attach("main", 100, 24);
+    c.wait_for("ready$");
+    c.send(b"cd proj\r");
+    c.wait_until("the folder as the title", |c| c.lines()[0].contains("proj"));
+    c.send(b"sleep 300\r");
+    c.wait_until("the program as the title", |c| c.lines()[0].contains("sleep") && !c.lines()[0].contains("proj"));
+
+    // Set to the folder, the tab keeps its folder's name while the program runs.
+    sb.write_config("tab_title = \"folder\"\n");
+    c.wait_until("the folder as the title again", |c| c.lines()[0].contains("proj") && !c.lines()[0].contains("sleep"));
+}
+
+#[test]
 fn programs_are_told_the_real_colors_of_the_terminal() {
     // A program asks its terminal for the background color to tell a dark
     // screen from a light one. The answer is the outer terminal's own.

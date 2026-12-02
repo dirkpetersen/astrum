@@ -26,7 +26,7 @@ Click it. Turning the mouse wheel over the tab bar steps through the tabs, one a
 
 ### Naming a tab
 
-A tab names itself after what it is doing: the program running in it if there is one, otherwise the last part of the directory its shell is in, otherwise the title its program gave it. A tab on another machine says which machine first, as in `web-3: src`.
+A tab names itself after what it is doing: the program running in it if there is one, otherwise the last part of the directory its shell is in, otherwise the title its program gave it. A tab on another machine says which machine first, as in `web-3: src`. To name tabs after their folder even while a program runs in them (six tabs of `claude` are then six folders), set `tab_title = "folder"` in the config file.
 
 To give it a name of your own, right-click it and choose Rename (or press <kbd>Ctrl+B</kbd> <kbd>,</kbd>), type the name and press <kbd>Enter</kbd>. <kbd>Esc</kbd> leaves it as it was. A name you give stays with the tab, through restarts too. Rename it to nothing at all and it goes back to naming itself. `/rename name` in the agent panel does the same.
 

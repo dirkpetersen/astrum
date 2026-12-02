@@ -3,7 +3,7 @@
 
 pub mod text;
 
-use crate::config::Autonomy;
+use crate::config::{Autonomy, TabTitle};
 use crate::pane::{CopyMode, Pane};
 use crate::paths;
 use crate::server::session::{AgentSession, InputMode, Item, ToolItem, ToolState};
@@ -77,7 +77,7 @@ pub fn layout(cols: u16, rows: u16, panel: bool, panel_pct: u16, side: Option<u1
     }
 }
 
-pub fn tab_title(tab: &Tab) -> String {
+pub fn tab_title(tab: &Tab, by: TabTitle) -> String {
     if let Some(name) = &tab.name {
         return name.clone();
     }
@@ -86,36 +86,43 @@ pub fn tab_title(tab: &Tab) -> String {
         Some(there) => {
             let host = there.host.split_whitespace().last().unwrap_or(&there.host);
             let host = host.rsplit('@').next().unwrap_or(host);
-            format!("{}: {}", truncate(host, 16), doing_title(tab))
+            format!("{}: {}", truncate(host, 16), doing_title(tab, by))
         }
-        None => doing_title(tab),
+        None => doing_title(tab, by),
     }
 }
 
-/// A tab's title from what its shell is doing or where it is.
-fn doing_title(tab: &Tab) -> String {
-    if let Some(cmd) = tab.panes.focused().running_cmd() {
+/// A tab's title from what its shell is doing or where it is, the one
+/// `by` names first.
+fn doing_title(tab: &Tab, by: TabTitle) -> String {
+    let pane = tab.panes.focused();
+    let program = || {
+        let cmd = pane.running_cmd()?;
         let word = cmd
             .split_whitespace()
             .find(|w| !w.contains('=') && !matches!(*w, "sudo" | "env" | "command" | "exec" | "nohup" | "time"))
             .unwrap_or("");
         let base = word.rsplit('/').next().unwrap_or(word);
-        if !base.is_empty() {
-            return base.to_string();
+        (!base.is_empty()).then(|| base.to_string())
+    };
+    let folder = || {
+        let cwd = pane.cwd.as_ref().filter(|_| pane.integrated)?;
+        let tilde = paths::tildify(cwd);
+        if tilde == "~" || tilde == "/" {
+            return Some(tilde);
         }
+        Some(tilde.rsplit('/').next().unwrap_or(&tilde).to_string())
+    };
+    let first = match by {
+        TabTitle::Program => program().or_else(folder),
+        TabTitle::Folder => folder().or_else(program),
+    };
+    if let Some(title) = first {
+        return title;
     }
-    if tab.panes.focused().integrated {
-        if let Some(cwd) = &tab.panes.focused().cwd {
-            let tilde = paths::tildify(cwd);
-            if tilde == "~" || tilde == "/" {
-                return tilde;
-            }
-            return tilde.rsplit('/').next().unwrap_or(&tilde).to_string();
-        }
-    }
-    match &tab.panes.focused().osc_title {
+    match &pane.osc_title {
         Some(t) if !t.trim().is_empty() => t.trim().to_string(),
-        _ => tab.panes.focused().shell_name.clone(),
+        _ => pane.shell_name.clone(),
     }
 }
 
@@ -308,7 +315,7 @@ fn draw_tabbar(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
             x = put(buf, x, y, glyph, base.fg(color), end);
             x = put(buf, x, y, " ", base, end);
         }
-        x = put(buf, x, y, &truncate(&tab_title(tab), title_w), base, end);
+        x = put(buf, x, y, &truncate(&tab_title(tab, s.cfg.tab_title), title_w), base, end);
         x = put(buf, x, y, " ", base, end);
         let close_start = x;
         let close_hover = s.ui.hover == Some(Hit::CloseTab(i));
