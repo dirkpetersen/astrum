@@ -399,6 +399,8 @@ pub struct State {
     pub agent_panel: Option<Dock>,
     pub copy_on_select: Option<bool>,
     pub git_status: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tab_title: Option<TabTitle>,
     pub restore: Option<Restore>,
     pub ask_prefix: Option<String>,
     pub natural_language: Option<bool>,
@@ -559,6 +561,9 @@ impl Config {
         }
         if let Some(v) = state.git_status {
             self.git_status = v;
+        }
+        if let Some(v) = state.tab_title {
+            self.tab_title = v;
         }
         if let Some(v) = state.restore {
             self.restore = v;
