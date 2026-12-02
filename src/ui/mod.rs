@@ -1918,8 +1918,10 @@ fn draw_settings(s: &Server, th: &Theme, view: &SettingsView, buf: &mut Buffer, 
     put(buf, close.x, close.y, " ✕ ", hover_bg(th, base.fg(th.muted), s.ui.hover == Some(Hit::SettingsClose)), end);
     hits.push((close, Hit::SettingsClose));
 
-    // As many lines as fit, keeping the chosen row in sight.
-    let room = area.height.saturating_sub(4) as usize;
+    // As many lines as fit, keeping the chosen row in sight. (In a window
+    // too short for them all, the empty line above the note is one more.)
+    let short = lines.len() + 4 > area.height as usize;
+    let room = area.height.saturating_sub(if short { 3 } else { 4 }) as usize;
     let chosen = lines.iter().position(|(_, row)| *row == Some(view.selected)).unwrap_or(0);
     let first = if chosen >= room { chosen + 1 - room } else { 0 };
     for (i, (heading, row)) in lines.iter().enumerate().skip(first).take(room) {

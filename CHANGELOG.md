@@ -23,6 +23,10 @@ Contributed by Dirk Petersen ([@dirkpetersen](https://github.com/dirkpetersen)),
   is the default.
 - A name you gave a tab yourself (right-click → Rename) stays what it
   is either way.
+- The settings screen is one row longer for it. In a window too short
+  to show every row, the empty line above its note now gives way to a
+  row, so no window shows fewer of them than it did. The mouse wheel
+  reaches the rest, as before.
 - Before 0.14.1, bash on a Linux with a newer systemd always showed the
   folder, because the program was not known (see 0.14.1). This keeps
   that look, on purpose, for those who liked it.
