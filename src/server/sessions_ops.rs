@@ -141,7 +141,7 @@ impl Server {
             name: self.session.clone(),
             here: true,
             running: true,
-            tabs: self.tabs.iter().map(crate::ui::tab_title).collect(),
+            tabs: self.tabs.iter().map(|t| crate::ui::tab_title(t, self.cfg.tab_title)).collect(),
             clients: self.clients.iter().filter(|c| c.attached).count(),
             age: self.started.elapsed().map(|d| d.as_secs()).unwrap_or(0),
             near: false,

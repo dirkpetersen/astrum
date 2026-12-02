@@ -4,7 +4,7 @@
 //! Everything else is in the config file, which the screen points to.
 
 use super::{Overlay, Server};
-use crate::config::{Autonomy, Dock, Restore};
+use crate::config::{Autonomy, Dock, Restore, TabTitle};
 use crate::paths;
 
 /// One row of the settings screen.
@@ -15,6 +15,7 @@ pub enum Setting {
     Panel,
     CopyOnSelect,
     GitStatus,
+    TabTitle,
     Model,
     Autonomy,
     AskFromShell,
@@ -31,7 +32,7 @@ pub enum Setting {
 
 /// The rows, in order, under their headings.
 pub const SECTIONS: &[(&str, &[Setting])] = &[
-    ("Looks", &[Setting::Theme, Setting::Recolor, Setting::Panel, Setting::CopyOnSelect, Setting::GitStatus]),
+    ("Looks", &[Setting::Theme, Setting::Recolor, Setting::Panel, Setting::CopyOnSelect, Setting::GitStatus, Setting::TabTitle]),
     (
         "Agent",
         &[Setting::Model, Setting::Autonomy, Setting::AskFromShell, Setting::PlainLanguage, Setting::Redact, Setting::AutoCompact, Setting::SaveConversations, Setting::Skills, Setting::Mcp],
@@ -63,6 +64,7 @@ impl Setting {
             Setting::Panel => "Agent panel sits",
             Setting::CopyOnSelect => "Copy text as soon as it is selected",
             Setting::GitStatus => "Show the git branch beside the folder",
+            Setting::TabTitle => "Tabs are named after",
             Setting::Model => "Model",
             Setting::Autonomy => "The agent may",
             Setting::AskFromShell => "Ask from the shell prompt with \"# question\"",
@@ -103,6 +105,10 @@ impl Server {
             },
             Setting::CopyOnSelect => on_off(cfg.copy_on_select),
             Setting::GitStatus => on_off(cfg.git_status),
+            Setting::TabTitle => match cfg.tab_title {
+                TabTitle::Program => "the program running in them".into(),
+                TabTitle::Folder => "their folder".into(),
+            },
             Setting::Model if cfg.agent.model.is_empty() => "choose one".into(),
             Setting::Model => cfg.agent.model.clone(),
             Setting::Autonomy => match cfg.agent.autonomy {
@@ -177,6 +183,13 @@ impl Server {
             Setting::GitStatus => {
                 cfg.git_status = !cfg.git_status;
                 cfg.state.git_status = Some(cfg.git_status);
+            }
+            Setting::TabTitle => {
+                cfg.tab_title = match cfg.tab_title {
+                    TabTitle::Program => TabTitle::Folder,
+                    TabTitle::Folder => TabTitle::Program,
+                };
+                cfg.state.tab_title = Some(cfg.tab_title);
             }
             Setting::AskFromShell => {
                 // Off is no prefix. On is the prefix the config file

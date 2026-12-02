@@ -2384,6 +2384,65 @@ fn the_status_bar_shows_the_git_branch_beside_the_folder_and_what_has_changed() 
 }
 
 #[test]
+fn a_tab_is_named_after_its_program_or_its_folder_as_set() {
+    let sb = Sandbox::new();
+    std::fs::create_dir_all(sb.root.join("home").join("proj")).unwrap();
+    let c = sb.attach("main", 100, 24);
+    c.wait_for("ready$");
+    c.send(b"cd proj\r");
+    c.wait_until("the folder as the title", |c| c.lines()[0].contains("proj"));
+    c.send(b"sleep 300\r");
+    c.wait_until("the program as the title", |c| c.lines()[0].contains("sleep") && !c.lines()[0].contains("proj"));
+
+    // Set to the folder, the tab keeps its folder's name while the program runs.
+    sb.write_config("tab_title = \"folder\"\n");
+    c.wait_until("the folder as the title again", |c| c.lines()[0].contains("proj") && !c.lines()[0].contains("sleep"));
+}
+
+/// The same from the settings screen, with the mouse: what is chosen there
+/// is remembered, and takes the place of what the config file says.
+#[test]
+fn what_tabs_are_named_after_is_chosen_in_the_settings_with_the_mouse() {
+    let sb = Sandbox::new();
+    let state = || std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap_or_default();
+    std::fs::create_dir_all(sb.root.join("home").join("proj")).unwrap();
+    let c = sb.attach("main", 110, 30);
+    c.wait_for("ready$");
+    c.send(b"cd proj\r");
+    c.wait_until("the folder as the title", |c| c.lines()[0].contains("proj"));
+    c.send(b"sleep 300\r");
+    c.wait_until("the program as the title", |c| c.lines()[0].contains("sleep") && !c.lines()[0].contains("proj"));
+
+    let (col, row) = c.position_of("≡ menu").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("Settings");
+    let (col, row) = c.position_of("Settings").unwrap();
+    c.click(col + 1, row);
+    c.wait_for("Tabs are named after");
+    assert!(c.text().contains("the program running in them"), "as before, until chosen otherwise: {}", c.text());
+    // A click names the tab after its folder, there and then, and it is written down.
+    let (col, row) = c.position_of("Tabs are named after").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("their folder");
+    c.wait_until("the tab named after its folder", |c| c.lines()[0].contains("proj") && !c.lines()[0].contains("sleep"));
+    c.wait_until("the choice to be saved", |_| state().contains("tab_title = \"folder\""));
+    // Another gives the program back, and one more the folder.
+    c.click(col + 2, row);
+    c.wait_until("the tab named after its program", |c| c.lines()[0].contains("sleep") && !c.lines()[0].contains("proj"));
+    c.wait_until("that choice saved too", |_| state().contains("tab_title = \"program\""));
+    c.click(col + 2, row);
+    c.wait_until("the tab named after its folder again", |c| c.lines()[0].contains("proj") && !c.lines()[0].contains("sleep"));
+    c.wait_until("and saved", |_| state().contains("tab_title = \"folder\""));
+    c.send(b"\x1b");
+    c.wait_until("the settings to close", |c| !c.text().contains("Tabs are named after"));
+
+    // What the config file says does not undo what was chosen here.
+    sb.write_config("tab_title = \"program\"\n");
+    c.wait_for("Settings reloaded");
+    assert!(c.lines()[0].contains("proj") && !c.lines()[0].contains("sleep"), "{:?}", c.lines()[0]);
+}
+
+#[test]
 fn programs_are_told_the_real_colors_of_the_terminal() {
     // A program asks its terminal for the background color to tell a dark
     // screen from a light one. The answer is the outer terminal's own.

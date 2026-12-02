@@ -204,7 +204,7 @@ impl Server {
         let mut rows = Vec::new();
         for (idx, tab) in self.tabs.iter().enumerate() {
             let a = &tab.agent;
-            let title = crate::ui::tab_title(tab);
+            let title = crate::ui::tab_title(tab, self.cfg.tab_title);
             let mut model = if a.turn_model.1.is_empty() { self.cfg.agent.model.clone() } else { a.turn_model.1.clone() };
             // (With how hard it thinks, where that was chosen.)
             let provider = if a.turn_model.0.is_empty() { &self.cfg.agent.provider } else { &a.turn_model.0 };
@@ -385,7 +385,7 @@ impl Server {
         pane.signals.set(signal);
         if tell {
             pane.signals.told = Some(now);
-            let title = crate::ui::tab_title(tab);
+            let title = crate::ui::tab_title(tab, self.cfg.tab_title);
             self.announce(idx, &format!("Tab {} ({title}): {text}", idx + 1), ring);
         }
     }
@@ -433,7 +433,7 @@ impl Server {
         if news == News::Asks {
             self.tabs[idx].agent.asked_at = Some(Instant::now());
         }
-        let title = crate::ui::tab_title(&self.tabs[idx]);
+        let title = crate::ui::tab_title(&self.tabs[idx], self.cfg.tab_title);
         let what = match news {
             News::Asks => "is asking you something".to_string(),
             News::Finished => "has finished".to_string(),

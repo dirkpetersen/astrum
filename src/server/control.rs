@@ -234,7 +234,7 @@ impl Server {
                         })
                     })
                     .collect();
-                serde_json::json!({ "tab": idx + 1, "title": crate::ui::tab_title(tab), "front": idx == self.active, "panes": panes })
+                serde_json::json!({ "tab": idx + 1, "title": crate::ui::tab_title(tab, self.cfg.tab_title), "front": idx == self.active, "panes": panes })
             })
             .collect();
         serde_json::json!({ "session": self.session, "tabs": tabs })
