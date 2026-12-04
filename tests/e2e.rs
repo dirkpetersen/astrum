@@ -6219,9 +6219,20 @@ cd "$HOME" && exec /bin/sh -c "$last"
 
 impl Drop for FarBox {
     fn drop(&mut self) {
-        // The keeper there goes by itself once its shells have; a test
-        // that failed may have left them.
-        let _ = Command::new("pkill").arg("-f").arg(format!("ASTRUM_RUNTIME_DIR={}", self.runtime.display())).status();
+        // The keeper there goes by itself once its shells have, but a
+        // shell there outlives the session here (that is what the keeper
+        // is for), so after most tests it would stay, with its shells, for
+        // good. Every program there is run from this test's folder, which
+        // is how they are found: `pkill -f` sees a command line, never an
+        // environment variable.
+        let mut there = String::new();
+        for c in self.dir.join("home").to_string_lossy().chars() {
+            if r"\.^$*+?()[]{}|".contains(c) {
+                there.push('\\');
+            }
+            there.push(c);
+        }
+        let _ = Command::new("pkill").arg("-f").arg(&there).status();
         let _ = std::fs::remove_dir_all(&self.runtime);
     }
 }
